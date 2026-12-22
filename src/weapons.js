@@ -93,7 +93,7 @@ export const WEAPONS = {
   purple: {
     id: 'purple', icon: '🟣', name: 'Hollow Purple', short: 'Purple',
     tier: 5, range: 115, cooldown: 1.85, damage: 9999, instantBlast: true, blastRadius: 24, kind: 'purple',
-    desc: 'Imaginary Technique: Purple — erases trees, rocks, buildings, mountains & crowds in a void beam!', color: 0x9b5de5,
+    desc: 'FORGED BY MIXING BLUE + RED [X] — erases trees, rocks, buildings, mountains & crowds in a void beam!', color: 0x9b5de5,
   },
   universe: {
     id: 'universe', icon: '🌌', name: 'World Destroyer', short: 'Destroyer',
@@ -116,7 +116,6 @@ export const PICKUP_SPECS = [
   { id: 'rocket',       x: -165.0, z: 16.0,   y: 1.50, hidden: true, hint: 'Behind the Haunted Lighthouse tower.' },
   { id: 'blue',         x: -24.0,  z: -89.0,  y: 1.22, hidden: false, limitless: true, hint: 'Glowing electric-blue orb by the Sakura Garden Koi Pond.' },
   { id: 'red',          x: -62.0,  z: -83.0,  y: 1.22, hidden: false, limitless: true, hint: 'Glowing crimson orb at the eastern edge of Volcano Ridge.' },
-  { id: 'purple',       x: -158.0, z: -16.0,  y: 1.52, hidden: false, limitless: true, hint: 'Glowing violet Void Altar at Haunted Lighthouse Cove (or mix Blue + Red!).' },
   { id: 'universe',     x: -112.0, z: -114.0, y: 1.20, hidden: true, hint: 'Deep behind the darkest far-NW volcano crag…' },
 ];
 

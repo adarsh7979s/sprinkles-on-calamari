@@ -26,7 +26,7 @@ const CHAR_SPECS = {
   fox:       { url: '/models/chars/Fox.glb',             height: 0.95, yawOffset: 0,       clips: { idle: 'Survey', run: 'Walk', sprint: 'Run', jump: 'Run', dance: 'Survey', wave: 'Survey', cast: 'Survey', panic: 'Run' } },
   brainstem: { url: '/models/chars/BrainStem.glb',       height: 2.05, yawOffset: 0,       clips: { idle: 'anim_0', run: 'anim_0', sprint: 'anim_0', jump: 'anim_0', dance: 'anim_0', wave: 'anim_0', cast: 'anim_0', panic: 'anim_0' } },
   alicia:    { url: '/models/chars/AliciaSolid.glb',     height: 1.72, yawOffset: Math.PI, clips: {} },
-  gojo:      { url: '/models/gojo/gojo.fbx',             height: 1.92, yawOffset: 0,       clips: {}, isFBX: true },
+  gojo:      { url: '/models/gojo/gojo.glb',             height: 1.92, yawOffset: 0,       clips: { idle: 'Idle', run: 'Walk', sprint: 'Run', jump: 'Jump', dance: 'Idle', wave: 'Idle', cast: 'Idle', panic: 'Run' } },
   flamingo:  { url: '/models/chars/Flamingo.glb',        height: 1.15, yawOffset: 0,       clips: { idle: 'flamingo_flyA_' } },
   parrot:    { url: '/models/chars/Parrot.glb',          height: 0.72, yawOffset: 0,       clips: { idle: 'parrot_A_' } },
 };
@@ -73,9 +73,11 @@ function createGLBRig(key, gltfScene, animations) {
   const spec = CHAR_SPECS[key];
   const { wrapper, pivot } = normalizeGLB(gltfScene, spec.height, spec.yawOffset);
 
+  let eyeMaskMesh = null;
   gltfScene.traverse((o) => {
     if (o.isMesh) {
       o.frustumCulled = false;
+      if (/eyemask/i.test(o.name)) eyeMaskMesh = o;
       // Clean up VRM / MToon materials if any look overly flat or missing alpha
       if (o.material) {
         const mats = Array.isArray(o.material) ? o.material : [o.material];
@@ -135,17 +137,8 @@ function createGLBRig(key, gltfScene, animations) {
     wrapper.add(aura);
   }
 
-  // Keep a separate optional idle clip (e.g. Gojo's native 'city_idle') for natural relaxed stance!
+  // Skip duplicate idleAction when Gojo already uses Blender-baked NLA clips (Idle/Walk/Run/Jump!)
   let idleAction = null;
-  if (key === 'gojo' && animations && animations.length) {
-    const clip = animations.find((a) => /idle/i.test(a.name)) || animations[0];
-    if (clip) {
-      idleAction = mixer.clipAction(clip);
-      idleAction.setLoop(THREE.LoopRepeat, Infinity);
-      idleAction.reset().setEffectiveWeight(1).play();
-      mixer.update(0.05);
-    }
-  }
 
   const rig = {
     key,
@@ -154,6 +147,7 @@ function createGLBRig(key, gltfScene, animations) {
     mixer,
     actions,
     idleAction,
+    eyeMaskMesh,
     activeAction: null,
     activeClipName: '',
     bones,
@@ -325,45 +319,8 @@ export async function loadAllGLBAssets(onProgress = null) {
   const glbPromise = Promise.all(
     keys.map(async (key) => {
       try {
-        if (CHAR_SPECS[key].isFBX) {
-          // Dedicated MIT Gojo Satoru FBX loader with real Six-Eyes diffuse + normal textures!
-          const gojoMgr = new THREE.LoadingManager();
-          gojoMgr.setURLModifier((url) => {
-            if (/Skin02_High_d02/i.test(url)) return '/models/gojo/gojo_d02.png';
-            if (/Skin02_High_n02/i.test(url)) return '/models/gojo/gojo_n02.png';
-            if (/\.(png|jpg|jpeg|tga|psd|bmp)$/i.test(url) && !url.startsWith('/models/gojo/')) {
-              return 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=';
-            }
-            return url;
-          });
-          const gojoLoader = new FBXLoader(gojoMgr);
-          const [fbx, gDiff, gNorm] = await Promise.all([
-            gojoLoader.loadAsync(CHAR_SPECS[key].url),
-            texLoader.loadAsync('/models/gojo/gojo_d02.png').catch(() => null),
-            texLoader.loadAsync('/models/gojo/gojo_n02.png').catch(() => null),
-          ]);
-          if (gDiff) { gDiff.colorSpace = THREE.SRGBColorSpace; gDiff.needsUpdate = true; }
-          const gojoMat = new THREE.MeshStandardMaterial({
-            color: 0xffffff,
-            map: gDiff || null,
-            normalMap: gNorm || null,
-            normalScale: new THREE.Vector2(0.55, 0.55),
-            roughness: 0.62,
-            metalness: 0.08,
-            side: THREE.DoubleSide,
-          });
-          fbx.traverse((o) => {
-            if (o.isMesh) {
-              o.material = gojoMat;
-              o.castShadow = false;
-              o.frustumCulled = false;
-            }
-          });
-          cache[key] = { scene: fbx, animations: fbx.animations || [] };
-        } else {
-          const gltf = await gltfLoader.loadAsync(CHAR_SPECS[key].url);
-          cache[key] = gltf;
-        }
+        const gltf = await gltfLoader.loadAsync(CHAR_SPECS[key].url);
+        cache[key] = gltf;
       } catch (e) {
         console.warn('Model load failed:', key, e);
       } finally {

@@ -60,7 +60,9 @@ const btnJump = document.getElementById('btn-jump');
 const btnUse = document.getElementById('btn-use');
 const btnSprint = document.getElementById('btn-sprint');
 const btnToggleView = document.getElementById('btn-toggle-view');
+const btnToggleMask = document.getElementById('btn-toggle-mask');
 const btnToggleDevice = document.getElementById('btn-toggle-device');
+let gojoUnmasked = localStorage.getItem('soc_gojo_mask') === 'off';
 const settingsModal = document.getElementById('settings-modal');
 const gfxStatusEl = document.getElementById('gfx-status');
 const fpsPill = document.getElementById('fps-pill');
@@ -317,6 +319,30 @@ let playerAvatar = createHuman({ shirt: 0xff595e, pants: 0x1d3557, skin: SKIN_TO
 let playerIsImported = false;
 playerRoot.add(playerAvatar.root);
 
+function applyGojoMask() {
+  if (playerAvatar && playerAvatar.eyeMaskMesh) {
+    playerAvatar.eyeMaskMesh.visible = !gojoUnmasked;
+  }
+  for (const n of npcs) {
+    if (n && n.key === 'gojo' && n.eyeMaskMesh) {
+      n.eyeMaskMesh.visible = !gojoUnmasked;
+    }
+  }
+  if (btnToggleMask) {
+    btnToggleMask.textContent = gojoUnmasked ? '👁️ Six-Eyes' : '😎 Mask';
+  }
+}
+function toggleGojoMask(force = null) {
+  gojoUnmasked = force !== null ? Boolean(force) : !gojoUnmasked;
+  localStorage.setItem('soc_gojo_mask', gojoUnmasked ? 'off' : 'on');
+  applyGojoMask();
+  if (mode === 'playing') {
+    sound.playMystic();
+    spawnBurst(_vA.copy(playerRoot.position).add(_vB.set(0, 1.66, 0)), gojoUnmasked ? [0x00d2ff, 0xffffff, 0x90e0ef] : [0x1b1a2a, 0x4cc9f0], 12, 4, 4, 0.55);
+    showCaption(gojoUnmasked ? '👁️ Gojo removed his blindfold — Six-Eyes revealed!' : '😎 Gojo put his blindfold back on.', 2200);
+  }
+}
+
 function rebuildPlayerAvatar() {
   if (playerAvatar && playerAvatar.root.parent === playerRoot) {
     playerRoot.remove(playerAvatar.root);
@@ -327,6 +353,7 @@ function rebuildPlayerAvatar() {
       playerAvatar = imp;
       playerIsImported = true;
       playerRoot.add(playerAvatar.root);
+      applyGojoMask();
       syncModeUI();
       return;
     }
@@ -389,6 +416,8 @@ const _debug = {
   destructiblesCount: () => world.destructibles.length,
   destroyedCount: () => destroyedCount,
   triggerScare: (k = 0) => triggerJumpscare(true, k),
+  setGojoMask: (masked) => toggleGojoMask(!masked),
+  activeGojoClip: () => playerAvatar ? playerAvatar.activeClipName : '',
 };
 window.__GAME_DEBUG__ = _debug;
 window.addEventListener('error', (e) => _debug.errors.push(String(e.message || e.error)));
@@ -406,6 +435,7 @@ loadAllGLBAssets((done, total) => {
   npcs = createNPCs3D(scene, models);
   if (deviceMode === 'phone' || isLowSpec || isAndroid) optimizeMaterialsForMobile(scene);
   _debug.npcImportedCount = npcs.filter((n) => n.isImported).length;
+  applyGojoMask();
   rebuildNpcShadows();
   spawnSkyBirds(models);
   rebuildPlayerAvatar();
@@ -514,6 +544,10 @@ function syncModeUI() {
   });
   btnToggleDevice.textContent = deviceMode === 'phone' ? '📱' : '💻';
   btnToggleView.textContent = viewMode === '1p' ? '👁️ 1P' : '🧍 3P';
+  if (btnToggleMask) {
+    btnToggleMask.classList.toggle('hidden', charChoice !== 'gojo' || mode === 'title');
+    btnToggleMask.textContent = gojoUnmasked ? '👁️ Six-Eyes' : '😎 Mask';
+  }
 
   const playing = mode === 'playing' || mode === 'awakening';
   touchControls.classList.toggle('hidden', !playing || deviceMode !== 'phone');
@@ -1786,6 +1820,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyK' && mode === 'playing') doPlayerStrike('kick');
   if (e.code === 'KeyF' && mode === 'playing') fireWeapon();
   if (e.code === 'KeyX' && mode === 'playing') triggerLimitlessMix();
+  if (e.code === 'KeyB' && mode === 'playing' && charChoice === 'gojo') toggleGojoMask();
   if (e.code === 'BracketRight' && mode === 'playing') cycleWeapon();
   if (e.code === 'BracketLeft' && mode === 'playing') {
     const list = WEAPON_ORDER.filter((id) => ownedWeapons.has(id));
@@ -1822,6 +1857,7 @@ document.getElementById('title-view-3p').addEventListener('click', () => setView
 });
 btnToggleDevice.addEventListener('click', () => setDeviceMode(deviceMode === 'phone' ? 'pc' : 'phone'));
 btnToggleView.addEventListener('click', () => setViewMode(viewMode === '1p' ? '3p' : '1p'));
+if (btnToggleMask) btnToggleMask.addEventListener('click', () => toggleGojoMask());
 function lockLandscape() {
   try {
     if (screen.orientation && typeof screen.orientation.lock === 'function') {
@@ -3102,22 +3138,33 @@ if (_qs.get('autostart') === '1') {
         bhPhase = 'grow'; bhTimer = 1.65; bhRadius = 9.2; corruptLevel = 0.95;
         world.skyUniforms.uCorrupt.value = 0.95;
       }, 320);
-    } else if (demo === 'gojo') {
+    } else if (demo === 'gojo' || demo === 'gojo_sixeyes' || demo === 'gojo_walk') {
       setCharChoice('gojo');
       setViewMode('3p');
-      unlockWeapon('blue', false);
-      unlockWeapon('red', false);
-      unlockWeapon('purple', true);
-      // Wait for Gojo FBX async load, then frame front-3/4 close-up!
-      const waitGojo = setInterval(() => {
+      gojoUnmasked = demo === 'gojo_sixeyes';
+      camState.yaw = Math.PI;
+      camState.pitch = demo === 'gojo_sixeyes' ? -0.02 : -0.05;
+      camState.dist = demo === 'gojo_sixeyes' ? 1.55 : 3.6;
+      const snapGojo = () => {
         if (loadedModels && loadedModels.has('gojo')) {
-          clearInterval(waitGojo);
           setCharChoice('gojo');
+          applyGojoMask();
           window.__GAME_DEBUG__.teleport(0, -18, 0);
-          camState.yaw = Math.PI; camState.pitch = -0.06; camState.dist = 4.4;
+          camState.yaw = Math.PI;
+          camState.pitch = demo === 'gojo_sixeyes' ? -0.02 : -0.05;
+          camState.dist = demo === 'gojo_sixeyes' ? 1.55 : 3.6;
           pState.yaw = 0;
+          if (demo === 'gojo_walk') {
+            animateGLBRig(playerAvatar, 0.36, 1.0, { mode: 'walk', speed: 10, phase: 0 });
+            keys.add('KeyS'); // Move backward along cam yaw (toward camera? No, straight toward -Z camera!)
+          }
+          return true;
         }
-      }, 150);
+        return false;
+      };
+      if (!snapGojo()) {
+        const waitGojo = setInterval(() => { if (snapGojo()) clearInterval(waitGojo); }, 100);
+      }
     } else if (demo === 'mix') {
       setViewMode('3p');
       unlockWeapon('blue', false);

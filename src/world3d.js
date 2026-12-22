@@ -1046,7 +1046,7 @@ export function createNPCs3D(scene, models = null) {
     { pos: [58, 1.28, -42],     glb: 'robot', tint: 0xff00aa, tintMix: 0.45, scale: 0.92, role: 'dance', behavior: 'dance', panicable: true, name: 'Groove Bot', line: 'Synchronized dancing module: ENGAGED!' },
 
     // --- Sakura Blossom Zen Garden (-36, -98) ---
-    { pos: [-31.5, 1.15, -73.5], yaw: 0.3, glb: 'gojo', role: 'cast', behavior: 'idle', panicable: false, name: 'Satoru Gojo', line: 'Grab Hollow Blue by the Koi Pond & Hollow Red by Volcano Ridge — then press MIX [X] for Hollow Purple!' },
+    { pos: [-31.5, 1.15, -73.5], yaw: 0.3, glb: 'gojo', role: 'idle', behavior: 'idle', panicable: false, name: 'Satoru Gojo', line: 'Hollow Purple isn’t lying around — grab Hollow Blue by the Koi Pond & Hollow Red by Volcano Ridge, then MIX [X]! Press [B] to drop my blindfold!' },
     { pos: [-36, 1.15, -83],    glb: null, shirt: 0xffb3c6, pants: 0x5c3d35, hairStyle: 'bun', behavior: 'circle', cx: -36, cz: -98, r: 9.8, speed: 2.3, panicable: true, name: 'Sakura Stroller', line: 'Watch the koi fish circle under the cherry blossoms...' },
     { pos: [-36, 1.15, -72],    glb: 'xbot', tint: 0xff8fab, tintMix: 0.55, scale: 0.95, behavior: 'route', route: [[-36, -70], [-36, -86], [-26, -88], [-26, -108], [-36, -86]], speed: 2.6, pause: 2.0, panicable: true, name: 'Zen Bot', line: 'Inner peace achieved amidst pink petals.' },
 
