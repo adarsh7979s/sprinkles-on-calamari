@@ -1,0 +1,452 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#1477d4" />
+    <title>Sprinkles on Calamari — 3D</title>
+    <style>
+      :root {
+        --ink: #1e1330;
+        --cream: #fff9ee;
+        --glass: rgba(255, 249, 238, 0.88);
+        --darkglass: rgba(20, 14, 34, 0.72);
+        --coral: #ff595e;
+        --sunny: #ffd166;
+        --mint: #06d6a0;
+        --cyan: #4cc9f0;
+      }
+      * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+      html, body {
+        width: 100%; height: 100%; overflow: hidden; position: fixed; inset: 0;
+        background: #1477d4; color: var(--ink);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        user-select: none; -webkit-user-select: none; touch-action: none;
+      }
+      #game-canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+      #game-canvas:active { cursor: grabbing; }
+      #scare-canvas { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 60; pointer-events: none; }
+      #uni-flash { position: fixed; inset: 0; z-index: 40; pointer-events: none; opacity: 0; background: radial-gradient(circle, #ffffff 0%, #f15bb5 45%, #3a0ca3 100%); transition: opacity 0.12s linear; }
+      #hurt-flash { position: fixed; inset: 0; z-index: 38; pointer-events: none; opacity: 0; background: radial-gradient(circle, transparent 42%, rgba(255,34,68,0.68) 100%); transition: opacity 0.12s linear; }
+      .hp-pill { background: #1e1330; color: #fff; }
+      .hp-bar { width: 52px; height: 7px; border-radius: 999px; background: rgba(255,255,255,0.2); overflow: hidden; }
+      .hp-bar > i { display: block; height: 100%; width: 100%; background: #ff3b5c; transition: width 0.15s ease; }
+      .act-sm {
+        font-family: inherit; font-weight: 900; font-size: 0.84rem;
+        background: #ffe27a; color: var(--ink); border: 2.5px solid var(--ink); box-shadow: 0 3px 0 var(--ink);
+        border-radius: 999px; padding: 8px 12px; cursor: pointer;
+      }
+      .act-sm:active { transform: translateY(2px); }
+      #btn-punch, #btn-kick { width: 52px; height: 52px; font-size: 1.15rem; background: #ffd166; color: var(--ink); }
+      #btn-kick { background: #ff9f1c; }
+      .hidden { display: none !important; }
+
+      /* --- TITLE SCREEN --- */
+      #title-screen {
+        position: fixed; inset: 0; z-index: 25;
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+        padding: 20px; text-align: center;
+        background: radial-gradient(circle at 50% 45%, rgba(16,28,56,0.18), rgba(14,18,40,0.68));
+      }
+      .title-badge {
+        background: var(--sunny); border: 2.5px solid var(--ink); box-shadow: 0 3px 0 var(--ink);
+        border-radius: 999px; padding: 5px 14px; font-size: 0.72rem; font-weight: 900;
+        letter-spacing: 0.14em; margin-bottom: 10px;
+      }
+      .logo {
+        font-size: clamp(2.4rem, 8.2vw, 4.5rem); font-weight: 900; line-height: 0.94;
+        color: #ffe27a; text-shadow: 0 5px 0 var(--ink), 0 12px 30px rgba(0,0,0,0.45);
+        margin-bottom: 10px;
+      }
+      .logo span { display: block; font-size: 0.38em; letter-spacing: 0.18em; color: #fff; margin: 4px 0; }
+      .logo strong { display: block; color: #ff6e72; }
+      .subtitle {
+        color: var(--cream); font-size: clamp(0.88rem, 2.8vw, 1.02rem); font-weight: 700;
+        background: rgba(16, 18, 38, 0.56); backdrop-filter: blur(6px);
+        padding: 7px 16px; border-radius: 14px; border: 1.5px solid rgba(255,255,255,0.22);
+        max-width: 440px; margin-bottom: 14px;
+      }
+      .opt-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-bottom: 16px; }
+      .seg {
+        display: inline-flex; background: var(--glass); border: 2.5px solid var(--ink);
+        box-shadow: 0 3px 0 var(--ink); border-radius: 999px; padding: 3px; gap: 2px;
+        backdrop-filter: blur(8px);
+      }
+      .seg button {
+        font-family: inherit; font-weight: 900; font-size: 0.78rem; border: none;
+        background: transparent; color: var(--ink); padding: 6px 12px; border-radius: 999px; cursor: pointer;
+      }
+      .seg button.active { background: var(--ink); color: #ffe27a; }
+      .btn-row { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+      .btn {
+        font-family: inherit; font-weight: 900; font-size: 1.05rem; padding: 13px 26px;
+        border-radius: 16px; border: 3px solid var(--ink); box-shadow: 0 5px 0 var(--ink); cursor: pointer;
+      }
+      .btn:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--ink); }
+      .btn-play { background: var(--coral); color: #fff; font-size: 1.2rem; padding: 13px 40px; }
+      .btn-sec { background: var(--cream); color: var(--ink); }
+      #model-status { margin-top: 10px; font-size: 0.75rem; font-weight: 800; color: rgba(255,249,238,0.88); text-shadow: 0 1px 6px rgba(0,0,0,0.6); }
+
+      /* --- CLEAN, MODERN HUD --- */
+      #hud { position: fixed; inset: 0; z-index: 12; pointer-events: none; }
+      .hud-left {
+        position: absolute; top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left));
+        display: flex; flex-direction: column; gap: 6px; pointer-events: auto;
+      }
+      .hud-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+      .hud-right {
+        position: absolute; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right));
+        display: flex; flex-direction: column; align-items: flex-end; gap: 6px; pointer-events: auto;
+      }
+      .pill {
+        background: var(--glass); backdrop-filter: blur(8px);
+        border: 2px solid var(--ink); box-shadow: 0 3px 0 rgba(30,19,48,0.85);
+        border-radius: 999px; padding: 5px 11px; font-weight: 900; font-size: 0.76rem;
+        color: var(--ink); display: inline-flex; align-items: center; gap: 5px;
+        cursor: pointer; font-family: inherit;
+      }
+      .pill.chaos { background: #3b0d4c; color: #ffe27a; border-color: #ff595e; }
+      .pill.toggle { background: #ffe27a; }
+      .pill.track { background: var(--darkglass); color: #e8f4ff; border-color: rgba(255,255,255,0.28); font-size: 0.68rem; }
+      .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--mint); }
+      .pill.chaos .dot { background: #ff595e; }
+      .mini-prog { width: 42px; height: 6px; border-radius: 999px; background: rgba(30,19,48,0.18); overflow: hidden; }
+      .mini-prog > i { display: block; height: 100%; width: 0%; background: var(--coral); transition: width 0.25s ease; }
+
+      .icon-btn {
+        width: 34px; height: 34px; border-radius: 10px; background: var(--glass);
+        border: 2px solid var(--ink); box-shadow: 0 3px 0 rgba(30,19,48,0.85);
+        font-size: 0.92rem; font-weight: 900; cursor: pointer; display: grid; place-items: center;
+      }
+      #minimap {
+        width: 112px; height: 82px; border-radius: 12px;
+        border: 2.5px solid var(--ink); box-shadow: 0 3px 0 rgba(30,19,48,0.85);
+        background: #0d7ab5; pointer-events: none;
+      }
+
+      /* Top-Center Compass & Ritual Dots */
+      #compass-wrap {
+        position: absolute; top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+        display: flex; flex-direction: column; align-items: center; gap: 4px;
+      }
+      #compass {
+        background: var(--darkglass); backdrop-filter: blur(8px);
+        color: #fff9ee; border: 2px solid rgba(255,209,102,0.85);
+        border-radius: 999px; padding: 5px 13px; font-size: 0.74rem; font-weight: 900; white-space: nowrap;
+      }
+      #ritual-pips { display: flex; gap: 6px; }
+      .pip { width: 10px; height: 10px; border-radius: 50%; border: 2px solid #fff; background: rgba(0,0,0,0.45); }
+      .pip.done { background: #06d6a0; box-shadow: 0 0 8px #06d6a0; }
+
+      /* Crosshair */
+      #crosshair {
+        position: fixed; left: 50%; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px;
+        border-radius: 50%; background: rgba(255,255,255,0.8); border: 2px solid rgba(30,19,48,0.75);
+        pointer-events: none; z-index: 10;
+      }
+      #crosshair.ready { background: var(--sunny); transform: scale(1.35); }
+      #crosshair.aim { background: #ff595e; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-color: #fff; box-shadow: 0 0 8px rgba(255,89,94,0.85); }
+      #quest-pill {
+        background: rgba(58, 12, 163, 0.88); color: #ffe27a; border: 2px solid #ffd166;
+        border-radius: 999px; padding: 4px 12px; font-size: 0.71rem; font-weight: 900; white-space: nowrap;
+      }
+      #weapon-bar {
+        position: absolute; bottom: 64px; left: 50%; transform: translateX(-50%);
+        display: flex; flex-wrap: nowrap; gap: 4px; pointer-events: auto;
+        background: var(--darkglass); backdrop-filter: blur(8px);
+        padding: 4px 6px; border-radius: 999px; border: 2px solid rgba(255,255,255,0.28);
+        max-width: 97vw; overflow-x: auto; scrollbar-width: none;
+      }
+      #weapon-bar::-webkit-scrollbar { display: none; }
+      #weapon-bar.phone { bottom: auto; top: 86px; left: 10px; transform: none; flex-wrap: wrap; max-width: 210px; border-radius: 16px; }
+      .wp-slot {
+        font-family: inherit; font-weight: 900; font-size: 0.67rem; white-space: nowrap; flex-shrink: 0;
+        border: 1.5px solid rgba(255,255,255,0.25); background: rgba(255,255,255,0.12); color: #fff;
+        border-radius: 999px; padding: 3px 8px; cursor: pointer; display: inline-flex; align-items: center; gap: 3px;
+      }
+      .wp-slot.active { background: var(--sunny); color: var(--ink); border-color: var(--ink); transform: scale(1.06); }
+      .wp-slot.universe.active { background: linear-gradient(135deg, #f15bb5, #00f5d4); color: #160a24; }
+      #pc-fire-btn {
+        font-family: inherit; font-weight: 900; font-size: 0.92rem;
+        background: #ff595e; color: #fff; border: 2.5px solid var(--ink); box-shadow: 0 4px 0 var(--ink);
+        border-radius: 999px; padding: 9px 18px; cursor: pointer;
+      }
+      #pc-fire-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
+      #btn-fire { width: 72px; height: 72px; font-size: 0.85rem; background: #ff595e; color: #fff; }
+      #btn-wp-next { width: 52px; height: 52px; font-size: 1.05rem; background: #ffd166; color: var(--ink); }
+      .pill.boom { background: #ff595e; color: #fff; }
+
+      /* Caption / Dialogue Card */
+      #caption {
+        position: absolute; bottom: 112px; left: 50%; transform: translateX(-50%);
+        max-width: min(460px, 88vw); background: var(--glass); backdrop-filter: blur(8px);
+        border: 2.5px solid var(--ink); box-shadow: 0 4px 0 var(--ink);
+        border-radius: 16px; padding: 9px 16px; font-size: 0.85rem; font-weight: 800; text-align: center;
+      }
+
+      /* Always-Visible Bottom Interact Bar (PC Mode) */
+      #pc-dock {
+        position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
+        display: flex; align-items: center; gap: 8px; pointer-events: auto;
+        flex-wrap: nowrap; max-width: 98vw;
+      }
+      #pc-interact-btn {
+        font-family: inherit; font-weight: 900; font-size: 0.86rem; white-space: nowrap; flex-shrink: 0;
+        background: rgba(255,249,238,0.82); color: var(--ink);
+        border: 2.5px solid var(--ink); box-shadow: 0 3px 0 var(--ink);
+        border-radius: 999px; padding: 7px 16px; cursor: pointer;
+        transition: transform 0.1s ease, background 0.12s ease;
+      }
+      #pc-interact-btn.active {
+        background: var(--sunny);
+        animation: pulseBtn 0.85s ease-in-out infinite alternate;
+      }
+      #pc-interact-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
+      #pc-fire-btn {
+        font-family: inherit; font-weight: 900; font-size: 0.86rem; white-space: nowrap; flex-shrink: 0;
+        background: #ff595e; color: #fff; border: 2.5px solid var(--ink); box-shadow: 0 3px 0 var(--ink);
+        border-radius: 999px; padding: 7px 15px; cursor: pointer;
+      }
+      .act-sm {
+        font-family: inherit; font-weight: 900; font-size: 0.82rem; white-space: nowrap; flex-shrink: 0;
+        background: #ffe27a; color: var(--ink); border: 2.5px solid var(--ink); box-shadow: 0 3px 0 var(--ink);
+        border-radius: 999px; padding: 7px 12px; cursor: pointer;
+      }
+      #pc-keys {
+        background: var(--darkglass); color: #fff9ee; border-radius: 999px;
+        padding: 6px 12px; font-size: 0.68rem; font-weight: 800; white-space: nowrap; flex-shrink: 0;
+      }
+      @keyframes pulseBtn { from { transform: scale(1); } to { transform: scale(1.06); } }
+
+      /* Phone Controls */
+      #touch-controls { position: fixed; inset: 0; z-index: 14; pointer-events: none; }
+      #joy-zone { position: absolute; left: 0; bottom: 0; width: 46%; height: 55%; pointer-events: auto; touch-action: none; }
+      #joy-base {
+        position: absolute; width: 112px; height: 112px; margin-left: -56px; margin-top: -56px;
+        border-radius: 50%; background: rgba(255,249,238,0.24); border: 3px solid rgba(30,19,48,0.45);
+        left: max(82px, calc(env(safe-area-inset-left) + 72px));
+        bottom: max(40px, calc(env(safe-area-inset-bottom) + 30px));
+        pointer-events: none;
+      }
+      #joy-knob {
+        position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px;
+        border-radius: 50%; background: rgba(255,209,102,0.94); border: 3px solid var(--ink);
+      }
+      .action-pad {
+        position: absolute; right: max(16px, env(safe-area-inset-right));
+        bottom: max(24px, env(safe-area-inset-bottom));
+        display: flex; flex-direction: column; align-items: flex-end; gap: 10px; pointer-events: auto;
+      }
+      .action-row { display: flex; gap: 10px; align-items: center; }
+      .act-btn {
+        font-family: inherit; font-weight: 900; border-radius: 999px;
+        border: 3px solid var(--ink); box-shadow: 0 4px 0 var(--ink);
+        cursor: pointer; touch-action: none; display: flex; align-items: center; justify-content: center;
+      }
+      .act-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
+      #btn-use {
+        min-width: 122px; height: 54px; padding: 0 16px; font-size: 0.86rem;
+        background: rgba(255,249,238,0.72); color: var(--ink);
+      }
+      #btn-use.active { background: var(--sunny); animation: pulseBtn 0.85s ease-in-out infinite alternate; }
+      #btn-sprint { width: 56px; height: 56px; font-size: 0.72rem; background: rgba(76,201,240,0.88); color: var(--ink); }
+      #btn-sprint.active { background: var(--coral); color: #fff; }
+      #btn-jump { width: 76px; height: 76px; font-size: 0.9rem; background: rgba(6,214,160,0.95); color: var(--ink); }
+
+      /* Toasts */
+      #toasts {
+        position: fixed; top: max(76px, calc(env(safe-area-inset-top) + 68px)); left: 50%; transform: translateX(-50%);
+        z-index: 32; display: flex; flex-direction: column; gap: 8px; pointer-events: none; width: min(390px, 92vw);
+      }
+      .toast {
+        background: var(--cream); border: 3px solid var(--ink); border-radius: 16px; box-shadow: 0 5px 0 var(--ink);
+        padding: 9px 13px; display: flex; align-items: center; gap: 10px;
+      }
+      .toast.secret { background: #2f154d; color: #fff6de; border-color: var(--sunny); }
+      .toast-icon { width: 40px; height: 40px; border-radius: 11px; background: var(--sunny); border: 2px solid var(--ink); display: grid; place-items: center; font-size: 1.4rem; flex-shrink: 0; }
+      .toast-k { font-size: 0.65rem; font-weight: 900; text-transform: uppercase; letter-spacing: 0.1em; color: #d6363c; }
+      .toast.secret .toast-k { color: var(--sunny); }
+      .toast-t { font-size: 0.94rem; font-weight: 900; }
+      .toast-d { font-size: 0.78rem; font-weight: 700; opacity: 0.86; }
+
+      /* Modals */
+      .modal { position: fixed; inset: 0; z-index: 45; display: grid; place-items: center; padding: 16px; background: rgba(16,10,30,0.7); backdrop-filter: blur(4px); }
+      .card { width: min(700px, 96vw); max-height: 86vh; background: var(--cream); border: 3.5px solid var(--ink); border-radius: 22px; box-shadow: 0 8px 0 var(--ink); padding: 18px; display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
+      .card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+      .card-sub { font-size: 0.8rem; font-weight: 700; color: #5b4d6d; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; overflow-y: auto; padding-bottom: 4px; }
+      .item { background: #ece3d2; border: 2px solid #c6bba6; border-radius: 13px; padding: 9px; font-size: 0.76rem; font-weight: 700; opacity: 0.78; }
+      .item.unlocked { background: #fffdf6; border-color: var(--ink); box-shadow: 0 3px 0 var(--ink); opacity: 1; }
+      .item.secret.unlocked { background: #351654; color: #fff6de; border-color: var(--sunny); }
+      .item-top { display: flex; align-items: center; gap: 7px; margin-bottom: 4px; font-weight: 900; font-size: 0.84rem; }
+      .item-ico { font-size: 1.15rem; width: 28px; height: 28px; border-radius: 8px; background: rgba(0,0,0,0.08); display: grid; place-items: center; flex-shrink: 0; }
+      .item.unlocked .item-ico { background: var(--sunny); border: 1.5px solid var(--ink); }
+      .card-foot { display: flex; justify-content: space-between; align-items: center; border-top: 2px dashed #d4c9b4; padding-top: 10px; font-size: 0.76rem; font-weight: 700; }
+      .danger-link { background: none; border: none; color: #c92a2a; font-weight: 900; text-decoration: underline; cursor: pointer; font-family: inherit; }
+      .ending-card { width: min(440px, 94vw); text-align: center; align-items: center; padding: 24px 20px; }
+      .ending-stamp { background: #ff595e; color: #fff; font-size: 0.7rem; font-weight: 900; letter-spacing: 0.14em; padding: 4px 12px; border-radius: 999px; border: 2px solid var(--ink); }
+      .ending-emoji { font-size: 3.4rem; }
+      .ending-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: 100%; }
+      .stat { background: #efe7d6; border: 2px solid var(--ink); border-radius: 12px; padding: 8px 4px; }
+      .stat b { display: block; font-size: 1.15rem; }
+      .stat span { font-size: 0.65rem; font-weight: 800; text-transform: uppercase; color: #5b4d6d; }
+    </style>
+  </head>
+  <body>
+    <canvas id="game-canvas"></canvas>
+    <div id="hurt-flash"></div>
+    <div id="uni-flash"></div>
+    <canvas id="scare-canvas" class="hidden"></canvas>
+
+    <!-- Title Screen -->
+    <div id="title-screen">
+      <div class="title-badge">EXPANDED 3D EDITION</div>
+      <div class="logo">
+        Sprinkles
+        <span>on</span>
+        <strong>Calamari</strong>
+      </div>
+      <p class="subtitle">Massive tropical island, imported 3D characters, haunted rituals, animated jumpscares &amp; adaptive BGM.</p>
+
+      <div class="opt-row">
+        <div class="seg" aria-label="Device Mode">
+          <button id="title-dev-phone" type="button">📱 Phone</button>
+          <button id="title-dev-pc" type="button">💻 PC</button>
+        </div>
+        <div class="seg" aria-label="Camera View">
+          <button id="title-view-1p" type="button">👁️ 1P</button>
+          <button id="title-view-3p" type="button">🧍 3P</button>
+        </div>
+        <div class="seg" aria-label="Character Model">
+          <button id="title-char-robot" type="button">🤖 Robot</button>
+          <button id="title-char-soldier" type="button">🎖️ Soldier</button>
+          <button id="title-char-xbot" type="button">✨ Sci-Fi</button>
+          <button id="title-char-alicia" type="button">🎀 Anime</button>
+          <button id="title-char-astronaut" type="button">🧑‍🚀 Astro</button>
+          <button id="title-char-toon" type="button">Classic</button>
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button id="btn-play" class="btn btn-play" type="button">PLAY</button>
+        <button id="btn-title-trophies" class="btn btn-sec" type="button">🏆 <span id="title-count">0 / 31</span></button>
+      </div>
+      <div id="model-status">Loading imported 3D models…</div>
+    </div>
+
+    <div id="crosshair" class="hidden"></div>
+
+    <!-- Active HUD -->
+    <div id="hud" class="hidden">
+      <div class="hud-left">
+        <div class="hud-row">
+          <button id="btn-trophies" class="pill" type="button">
+            🏆 <span id="hud-count">0 / 31</span>
+            <span class="mini-prog"><i id="hud-prog-fill"></i></span>
+          </button>
+          <div id="phase-pill" class="pill"><span class="dot"></span><span id="phase-text">Chill</span></div>
+          <div id="hp-pill" class="pill hp-pill">❤️ <span id="hp-text">100</span><span class="hp-bar"><i id="hp-fill"></i></span></div>
+          <div id="dest-pill" class="pill boom">💥 <span id="dest-pct">0%</span></div>
+        </div>
+        <div class="hud-row">
+          <div id="track-pill" class="pill track">♪ Sunset Steel</div>
+        </div>
+      </div>
+
+      <div id="compass-wrap">
+        <div id="compass">▲ 🌀 TIDE</div>
+        <div id="ritual-pips">
+          <span id="pip-tide" class="pip" title="Tide Ritual"></span>
+          <span id="pip-candle" class="pip" title="Candle Ritual"></span>
+          <span id="pip-tent" class="pip" title="Offering Ritual"></span>
+        </div>
+        <div id="quest-pill" class="hidden"></div>
+      </div>
+
+      <div class="hud-right">
+        <div class="hud-row">
+          <button id="btn-toggle-view" class="pill toggle" type="button" title="1P / 3P (V)">👁️ 1P</button>
+          <button id="btn-toggle-device" class="pill toggle" type="button" title="Phone / PC">📱</button>
+          <button id="btn-mute" class="icon-btn" type="button" title="Mute (M)">🔊</button>
+          <button id="btn-restart" class="icon-btn" type="button" title="Restart (R)">↻</button>
+        </div>
+        <canvas id="minimap" width="112" height="82"></canvas>
+      </div>
+
+      <div id="caption" class="hidden"></div>
+      <div id="weapon-bar" class="hidden"></div>
+
+      <!-- Always-visible Interact Bar (PC Mode) -->
+      <div id="pc-dock" class="hidden">
+        <button id="pc-interact-btn" type="button">[E] Interact</button>
+        <button id="pc-punch-btn" class="act-sm" type="button">[J] 👊</button>
+        <button id="pc-kick-btn" class="act-sm" type="button">[K] 🦵</button>
+        <button id="pc-fire-btn" class="hidden" type="button">[F] Fire</button>
+        <div id="pc-keys">WASD Move · J Punch · K Kick · F Fire · 1-9 Weapon · E Interact</div>
+      </div>
+    </div>
+
+    <!-- Phone Touch Controls (Always-visible INTERACT + PUNCH + KICK + JUMP + SPRINT + FIRE + Joystick!) -->
+    <div id="touch-controls" class="hidden">
+      <div id="joy-zone"></div>
+      <div id="joy-base"><div id="joy-knob"></div></div>
+      <div class="action-pad">
+        <div class="action-row">
+          <button id="btn-wp-next" class="act-btn hidden" type="button">⚔️</button>
+          <button id="btn-punch" class="act-btn" type="button">👊</button>
+          <button id="btn-kick" class="act-btn" type="button">🦵</button>
+          <button id="btn-use" class="act-btn" type="button">✋ INTERACT</button>
+        </div>
+        <div class="action-row">
+          <button id="btn-sprint" class="act-btn" type="button">RUN</button>
+          <button id="btn-fire" class="act-btn hidden" type="button">FIRE</button>
+          <button id="btn-jump" class="act-btn" type="button">JUMP</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="toasts"></div>
+
+    <!-- Trophy Modal -->
+    <div id="trophy-modal" class="modal hidden">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>Trophy Board</h2>
+            <div id="trophy-sub" class="card-sub">0 of 31 unlocked</div>
+          </div>
+          <div class="hud-row">
+            <label style="display:flex;align-items:center;gap:5px;font-size:0.82rem;font-weight:800;cursor:pointer;"><input type="checkbox" id="toggle-hints" /> Hints</label>
+            <button id="btn-close-trophies" class="icon-btn" type="button">✕</button>
+          </div>
+        </div>
+        <div id="trophy-grid" class="grid"></div>
+        <div class="card-foot">
+          <span>Complete all 3 rituals or ring the Fog Bell!</span>
+          <button id="btn-reset" class="danger-link" type="button">Reset</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Ending Postcard Modal -->
+    <div id="ending-modal" class="modal hidden">
+      <div class="card ending-card">
+        <div id="ending-stamp" class="ending-stamp">ESCAPED!</div>
+        <div id="ending-emoji" class="ending-emoji">🚤</div>
+        <h2 id="ending-title">Not My Problem</h2>
+        <p id="ending-desc" class="card-sub"></p>
+        <div class="ending-stats">
+          <div class="stat"><b id="end-new">+0</b><span>New</span></div>
+          <div class="stat"><b id="end-total">0 / 31</b><span>Total</span></div>
+          <div class="stat"><b id="end-time">0:00</b><span>Time</span></div>
+        </div>
+        <div class="btn-row">
+          <button id="btn-again" class="btn btn-play" type="button">PLAY AGAIN</button>
+          <button id="btn-end-trophies" class="btn btn-sec" type="button">🏆 Trophies</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/game3d.js"></script>
+  </body>
+</html>
