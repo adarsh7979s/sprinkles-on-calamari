@@ -16,8 +16,9 @@ import {
 } from './world3d.js';
 
 // --- PREFERENCES ---
-const isTouchDefault = window.matchMedia?.('(pointer: coarse)').matches || 'ontouchstart' in window;
-let deviceMode = localStorage.getItem('soc_device') || (isTouchDefault ? 'phone' : 'pc');
+const isTouchDefault = window.matchMedia?.('(pointer: coarse)').matches || 'ontouchstart' in window || window.innerWidth <= 900;
+const _urlDevice = new URLSearchParams(window.location.search).get('device');
+let deviceMode = _urlDevice === 'phone' || _urlDevice === 'pc' ? _urlDevice : (localStorage.getItem('soc_device') || (isTouchDefault ? 'phone' : 'pc'));
 let viewMode = localStorage.getItem('soc_view') || '3p';
 const VALID_CHARS = new Set(['robot', 'soldier', 'xbot', 'alicia', 'astronaut', 'toon']);
 let charChoice = localStorage.getItem('soc_char') || 'robot'; // 'robot' | 'soldier' | 'xbot' | 'alicia' | 'astronaut' | 'toon'
@@ -310,7 +311,9 @@ playerRoot.add(tpWeaponMount);
 const particles = [];
 const pGeo = new THREE.BoxGeometry(0.14, 0.14, 0.04);
 function spawnBurst(origin, colors, count, speed = 7, up = 7, life = 1.1) {
+  const maxParticles = 75;
   for (let i = 0; i < count; i++) {
+    if (particles.length >= maxParticles) break;
     const m = new THREE.Mesh(pGeo, new THREE.MeshBasicMaterial({ color: colors[i % colors.length] }));
     m.position.copy(origin); scene.add(m);
     const a = Math.random() * Math.PI * 2, sp = speed * (0.4 + Math.random() * 0.7);
@@ -477,7 +480,7 @@ function unlockWeapon(id, equip = true) {
     achievements.unlock('armed');
     if (id === 'universe') achievements.unlock('cosmic_doom');
     const w = WEAPONS[id];
-    spawnBurst(_vA.copy(playerRoot.position).add(_vB.set(0, 2.0, 0)), [w.color, 0xffffff], 24, 7, 10, 1.1);
+    spawnBurst(_vA.copy(playerRoot.position).add(_vB.set(0, 2.0, 0)), [w.color, 0xffffff], 8, 5, 7, 0.75);
     showCaption(`${w.icon} UNLOCKED: ${w.name}! ${w.desc}`, 4200);
   }
   if (equip || !equippedWeapon) selectWeapon(id);
@@ -1157,12 +1160,13 @@ function showCaption(text, ms = 3800) {
 }
 
 function showToast(ach) {
+  // Keep ONLY 1 compact slim pill toast visible at a time so pop-ups never cover the screen!
+  toastsEl.innerHTML = '';
   const el = document.createElement('div');
   el.className = `toast${ach.secret ? ' secret' : ''}`;
-  el.innerHTML = `<div class="toast-icon">${ach.icon}</div><div><div class="toast-k">${ach.secret ? 'Secret Trophy!' : 'Achievement Unlocked!'}</div><div class="toast-t">${ach.title}</div><div class="toast-d">${ach.desc}</div></div>`;
+  el.innerHTML = `<div class="toast-icon">${ach.icon}</div><div class="toast-body"><div class="toast-t">${ach.title}</div></div>`;
   toastsEl.appendChild(el);
-  while (toastsEl.children.length > 2) toastsEl.firstChild.remove();
-  schedule(() => el.remove(), 3800);
+  schedule(() => el.remove(), 2400);
 }
 
 function openTrophies() {
@@ -1428,7 +1432,7 @@ function updateInteractables() {
     crosshair.classList.add('ready');
   } else {
     world.targetRing.visible = false;
-    btnUse.textContent = '✋ INTERACT';
+    btnUse.textContent = '✋ USE';
     btnUse.classList.remove('active');
     pcInteractBtn.textContent = '[E] Interact';
     pcInteractBtn.classList.remove('active');
@@ -2576,6 +2580,7 @@ if (_qs.get('autostart') === '1') {
       unlockWeapon(wp, true);
     }
     if (_qs.get('blast') === '1') setTimeout(() => fireWeapon(), 700);
+    if (_qs.get('toast') === '1') setTimeout(() => showToast(ACHIEVEMENTS[1]), 600);
     const demo = _qs.get('demo');
     if (demo === 'tree') {
       unlockWeapon('axe', true);
