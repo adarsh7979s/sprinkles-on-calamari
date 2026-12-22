@@ -59,6 +59,12 @@ const btnUse = document.getElementById('btn-use');
 const btnSprint = document.getElementById('btn-sprint');
 const btnToggleView = document.getElementById('btn-toggle-view');
 const btnToggleDevice = document.getElementById('btn-toggle-device');
+const settingsModal = document.getElementById('settings-modal');
+const gfxStatusEl = document.getElementById('gfx-status');
+const fpsPill = document.getElementById('fps-pill');
+const optShowFps = document.getElementById('opt-show-fps');
+const optParticles = document.getElementById('opt-particles');
+const optMute = document.getElementById('opt-mute');
 const phasePill = document.getElementById('phase-pill');
 const phaseText = document.getElementById('phase-text');
 const progFill = document.getElementById('hud-prog-fill');
@@ -71,11 +77,76 @@ const endingModal = document.getElementById('ending-modal');
 const minimap = document.getElementById('minimap');
 const mmCtx = minimap ? minimap.getContext('2d') : null;
 
+// --- GRAPHICS PRESETS & ADAPTIVE PHONE OPTIMIZER ---
+const isAndroid = /Android/i.test(navigator.userAgent || '');
+const _devMem = navigator.deviceMemory || 4;
+const _cores = navigator.hardwareConcurrency || 4;
+const isLowSpec = (isTouchDefault && (_devMem <= 4 || _cores <= 4)) || isAndroid && _devMem <= 3;
+
+const GFX_TIERS = ['potato', 'low', 'medium', 'high', 'ultra'];
+const GFX_PRESETS = {
+  potato: { label: 'Potato', pixelRatio: 0.6,  far: 560, npcCullSq: 2025, npcAnimSq: 484,  npcCap: 16, animSkip: 4, waterRate: 0, ambCount: 0,   maxParticles: 22, blur: false },
+  low:    { label: 'Low',    pixelRatio: 0.78, far: 560, npcCullSq: 3600, npcAnimSq: 900,  npcCap: 24, animSkip: 3, waterRate: 4, ambCount: 35,  maxParticles: 36, blur: false },
+  medium: { label: 'Med',    pixelRatio: 0.95, far: 580, npcCullSq: 6400, npcAnimSq: 1800, npcCap: 34, animSkip: 2, waterRate: 2, ambCount: 75,  maxParticles: 52, blur: false },
+  high:   { label: 'High',   pixelRatio: 1.25, far: 620, npcCullSq: 14400,npcAnimSq: 4200, npcCap: 48, animSkip: 2, waterRate: 1, ambCount: 115, maxParticles: 68, blur: true  },
+  ultra:  { label: 'Ultra',  pixelRatio: 1.75, far: 680, npcCullSq: 9e8,  npcAnimSq: 8000, npcCap: 48, animSkip: 1, waterRate: 1, ambCount: 150, maxParticles: 80, blur: true  },
+};
+
+function pickAutoStartTier() {
+  if (isLowSpec) return 'low';
+  if (deviceMode === 'phone' || isTouchDefault) return 'medium';
+  return 'high';
+}
+let _ambReady = false;
+let _soundReady = false;
+let gfxChoice = localStorage.getItem('soc_gfx') || 'auto'; // 'auto' | 'potato' | 'low' | 'medium' | 'high' | 'ultra'
+let activeTier = gfxChoice === 'auto' ? pickAutoStartTier() : (GFX_PRESETS[gfxChoice] ? gfxChoice : 'medium');
+let showFps = localStorage.getItem('soc_fps') === '1';
+let particlesEnabled = localStorage.getItem('soc_particles') !== '0';
+let fpsFrames = 0, fpsAccum = 0, curFps = 60, highFpsStreak = 0, adaptiveCooldown = 0;
+
 // --- THREE.JS SETUP ---
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: deviceMode === 'pc', powerPreference: 'default' });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: deviceMode === 'pc' && !isLowSpec, powerPreference: isTouchDefault ? 'low-power' : 'default' });
+let camera = null;
 function applyRendererQuality() {
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, deviceMode === 'phone' ? 1.25 : 1.75));
+  const preset = GFX_PRESETS[activeTier] || GFX_PRESETS.medium;
+  const dpr = Math.min(window.devicePixelRatio || 1, preset.pixelRatio);
+  renderer.setPixelRatio(Math.max(0.55, dpr));
   renderer.setSize(window.innerWidth, window.innerHeight);
+  if (camera) {
+    camera.far = preset.far;
+    camera.updateProjectionMatrix();
+  }
+  document.body.classList.toggle('perf-low', !preset.blur);
+  if (_ambReady) {
+    ambGeo.setDrawRange(0, particlesEnabled ? preset.ambCount : 0);
+    ambPoints.visible = particlesEnabled && preset.ambCount > 0;
+  }
+  if (fpsPill) fpsPill.classList.toggle('hidden', !showFps);
+  syncSettingsUI();
+}
+function syncSettingsUI() {
+  document.querySelectorAll('#set-gfx-seg button').forEach((b) => {
+    b.classList.toggle('active', b.dataset.gfx === gfxChoice);
+  });
+  document.getElementById('set-dev-phone')?.classList.toggle('active', deviceMode === 'phone');
+  document.getElementById('set-dev-pc')?.classList.toggle('active', deviceMode === 'pc');
+  document.getElementById('set-view-1p')?.classList.toggle('active', viewMode === '1p');
+  document.getElementById('set-view-3p')?.classList.toggle('active', viewMode === '3p');
+  if (optShowFps) optShowFps.checked = showFps;
+  if (optParticles) optParticles.checked = particlesEnabled;
+  if (optMute && _soundReady) optMute.checked = sound.muted;
+  if (gfxStatusEl) {
+    const lbl = GFX_PRESETS[activeTier]?.label || activeTier;
+    gfxStatusEl.textContent = `${gfxChoice === 'auto' ? 'Auto → ' : ''}${lbl} · ${Math.round(curFps)} FPS`;
+  }
+}
+function setGfxChoice(c) {
+  gfxChoice = c;
+  localStorage.setItem('soc_gfx', c);
+  activeTier = c === 'auto' ? pickAutoStartTier() : (GFX_PRESETS[c] ? c : 'medium');
+  highFpsStreak = 0; adaptiveCooldown = 3.0;
+  applyRendererQuality();
 }
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.08;
@@ -83,7 +154,7 @@ renderer.toneMappingExposure = 1.08;
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0xc4edff, 0.0028);
 
-const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.12, 680);
+camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.12, GFX_PRESETS[activeTier].far);
 applyRendererQuality();
 
 const hemi = new THREE.HemisphereLight(0xdcf5ff, 0xf2cb88, 1.08);
@@ -163,6 +234,7 @@ const ambMat = new THREE.PointsMaterial({ color: 0xffe9a8, map: new THREE.Canvas
 const ambPoints = new THREE.Points(ambGeo, ambMat);
 ambPoints.frustumCulled = false;
 scene.add(ambPoints);
+_ambReady = true;
 const _skyCurTop = new THREE.Color(0x1477d4);
 const _skyCurMid = new THREE.Color(0x52c4ff);
 const _skyCurHor = new THREE.Color(0xffe9c7);
@@ -307,14 +379,26 @@ const tpWeaponMount = new THREE.Group();
 tpWeaponMount.position.set(-0.55, 1.05, 0.42);
 playerRoot.add(tpWeaponMount);
 
+// Shared burst material cache (zero per-explosion GPU material allocations!)
+const _burstMats = new Map();
+function getBurstMat(hex) {
+  let m = _burstMats.get(hex);
+  if (!m) { m = new THREE.MeshBasicMaterial({ color: hex }); _burstMats.set(hex, m); }
+  return m;
+}
+const _waterCalmCol = new THREE.Color(0x00b4d8);
+const _waterDarkCol = new THREE.Color(0x12324d);
+const _corruptFogCol = new THREE.Color(0x1e0530);
+
 // Sleek flat confetti ribbons
 const particles = [];
 const pGeo = new THREE.BoxGeometry(0.14, 0.14, 0.04);
 function spawnBurst(origin, colors, count, speed = 7, up = 7, life = 1.1) {
-  const maxParticles = 75;
+  if (!particlesEnabled) return;
+  const maxParticles = (GFX_PRESETS[activeTier] || GFX_PRESETS.medium).maxParticles;
   for (let i = 0; i < count; i++) {
     if (particles.length >= maxParticles) break;
-    const m = new THREE.Mesh(pGeo, new THREE.MeshBasicMaterial({ color: colors[i % colors.length] }));
+    const m = new THREE.Mesh(pGeo, getBurstMat(colors[i % colors.length]));
     m.position.copy(origin); scene.add(m);
     const a = Math.random() * Math.PI * 2, sp = speed * (0.4 + Math.random() * 0.7);
     particles.push({ m, vx: Math.cos(a) * sp, vy: up * (0.5 + Math.random() * 0.7), vz: Math.sin(a) * sp, life, max: life });
@@ -342,6 +426,7 @@ function triggerJumpscare(force = false, kind = null) {
 
 // --- AUDIO & ACHIEVEMENTS ---
 const sound = new SoundEngine();
+_soundReady = true;
 const achievements = new AchievementManager((ach) => {
   sound.playAchievement();
   updateCounts();
@@ -1577,20 +1662,29 @@ document.getElementById('title-view-3p').addEventListener('click', () => setView
 });
 btnToggleDevice.addEventListener('click', () => setDeviceMode(deviceMode === 'phone' ? 'pc' : 'phone'));
 btnToggleView.addEventListener('click', () => setViewMode(viewMode === '1p' ? '3p' : '1p'));
-const isAndroid = /Android/i.test(navigator.userAgent || '');
+function lockLandscape() {
+  try {
+    if (screen.orientation && typeof screen.orientation.lock === 'function') {
+      const p = screen.orientation.lock('landscape');
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    }
+  } catch {}
+}
 const btnFullscreen = document.getElementById('btn-fullscreen');
 function getFullscreenEl() {
   return document.fullscreenElement || document.webkitFullscreenElement || null;
 }
-function enterFullscreen() {
-  if (getFullscreenEl()) return;
+function enterFullscreen(wantLandscape = false) {
+  const afterFs = () => { if (wantLandscape) lockLandscape(); };
+  if (getFullscreenEl()) { afterFs(); return; }
   const el = document.documentElement;
   const req = el.requestFullscreen || el.webkitRequestFullscreen;
-  if (!req) return;
+  if (!req) { afterFs(); return; }
   try {
     const res = req.call(el, { navigationUI: 'hide' });
-    if (res && typeof res.catch === 'function') res.catch(() => {});
-  } catch {}
+    if (res && typeof res.then === 'function') res.then(afterFs).catch(() => {});
+    else afterFs();
+  } catch { afterFs(); }
 }
 function toggleFullscreen() {
   const exit = document.exitFullscreen || document.webkitExitFullscreen;
@@ -1600,12 +1694,13 @@ function toggleFullscreen() {
       if (res && typeof res.catch === 'function') res.catch(() => {});
     } catch {}
   } else {
-    enterFullscreen();
+    enterFullscreen(isAndroid || deviceMode === 'phone');
   }
 }
 function syncFullscreenUI() {
   const fs = Boolean(getFullscreenEl());
   if (btnFullscreen) btnFullscreen.textContent = fs ? '⤡' : '⛶';
+  if (fs && (isAndroid || deviceMode === 'phone')) lockLandscape();
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   applyRendererQuality();
@@ -1614,16 +1709,39 @@ function syncFullscreenUI() {
 document.addEventListener('fullscreenchange', syncFullscreenUI);
 document.addEventListener('webkitfullscreenchange', syncFullscreenUI);
 
-// Enter fullscreen immediately when an Android user touches anywhere on the title/loading screen
+// Enter fullscreen + landscape lock immediately on Android title/loading touch or PLAY!
 const onTitleTouchFs = () => {
-  if (isAndroid && !titleScreen.classList.contains('hidden')) enterFullscreen();
+  if (isAndroid && !titleScreen.classList.contains('hidden')) enterFullscreen(true);
 };
 titleScreen.addEventListener('pointerdown', onTitleTouchFs, { passive: true });
 titleScreen.addEventListener('touchstart', onTitleTouchFs, { passive: true });
 if (btnFullscreen) btnFullscreen.addEventListener('click', toggleFullscreen);
 
+// Settings Modal wiring
+function openSettings() { syncSettingsUI(); settingsModal?.classList.remove('hidden'); }
+document.getElementById('btn-settings')?.addEventListener('click', openSettings);
+document.getElementById('btn-title-settings')?.addEventListener('click', openSettings);
+document.getElementById('btn-close-settings')?.addEventListener('click', () => settingsModal?.classList.add('hidden'));
+document.querySelectorAll('#set-gfx-seg button').forEach((b) => {
+  b.addEventListener('click', () => setGfxChoice(b.dataset.gfx));
+});
+document.getElementById('set-dev-phone')?.addEventListener('click', () => { setDeviceMode('phone'); syncSettingsUI(); });
+document.getElementById('set-dev-pc')?.addEventListener('click', () => { setDeviceMode('pc'); syncSettingsUI(); });
+document.getElementById('set-view-1p')?.addEventListener('click', () => { setViewMode('1p'); syncSettingsUI(); });
+document.getElementById('set-view-3p')?.addEventListener('click', () => { setViewMode('3p'); syncSettingsUI(); });
+optShowFps?.addEventListener('change', () => { showFps = optShowFps.checked; localStorage.setItem('soc_fps', showFps ? '1' : '0'); applyRendererQuality(); });
+optParticles?.addEventListener('change', () => { particlesEnabled = optParticles.checked; localStorage.setItem('soc_particles', particlesEnabled ? '1' : '0'); applyRendererQuality(); });
+optMute?.addEventListener('change', () => { sound.unlock(); sound.setMuted(optMute.checked); document.getElementById('btn-mute').textContent = optMute.checked ? '🔇' : '🔊'; });
+
 document.getElementById('btn-play').addEventListener('click', () => {
-  if (isAndroid) enterFullscreen();
+  if (isAndroid || deviceMode === 'phone') {
+    enterFullscreen(true);
+    setTimeout(() => {
+      if (isAndroid && window.innerHeight > window.innerWidth) {
+        showCaption('Rotate your phone sideways for the best landscape view!', 2800);
+      }
+    }, 650);
+  }
   sound.unlock();
   sound.startMusic();
   resetRun();
@@ -1668,7 +1786,8 @@ function updateCompass() {
   let diff = Math.atan2(dx, dz) - camState.yaw;
   while (diff > Math.PI) diff -= Math.PI * 2; while (diff < -Math.PI) diff += Math.PI * 2;
   const arrow = Math.abs(diff) < 0.25 ? '▲' : diff > 0 ? '◀' : '▶';
-  compassEl.textContent = `${arrow} ${t.label} · ${dM}m`;
+  const txt = `${arrow} ${t.label} · ${dM}m`;
+  if (txt !== _lastCompassTxt) { _lastCompassTxt = txt; compassEl.textContent = txt; }
 }
 
 function drawMinimap() {
@@ -1708,13 +1827,52 @@ function drawMinimap() {
 
 // --- MAIN LOOP ---
 const clock = new THREE.Clock();
-updateCounts(); syncModeUI();
+let _interactAccum = 0, _compassAccum = 0, _minimapAccum = 0, _frameCount = 0;
+let _lastPhaseTxt = '', _lastTrackTxt = '', _lastCompassTxt = '';
+updateCounts(); syncModeUI(); applyRendererQuality();
 
 function animate() {
   requestAnimationFrame(animate);
   if (webglLost) return;
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const rawDt = clock.getDelta();
+  const dt = Math.min(rawDt, 0.05);
   time += dt;
+  _frameCount++;
+
+  // Rolling FPS monitor & adaptive phone graphics optimizer!
+  if (rawDt > 0.001 && rawDt < 0.2) {
+    fpsFrames++; fpsAccum += rawDt;
+    if (adaptiveCooldown > 0) adaptiveCooldown -= rawDt;
+    if (fpsAccum >= 1.5) {
+      curFps = fpsFrames / fpsAccum;
+      fpsFrames = 0; fpsAccum = 0;
+      if (showFps && fpsPill) fpsPill.textContent = `${Math.round(curFps)} FPS`;
+      if (gfxStatusEl && !settingsModal?.classList.contains('hidden')) {
+        const lbl = GFX_PRESETS[activeTier]?.label || activeTier;
+        gfxStatusEl.textContent = `${gfxChoice === 'auto' ? 'Auto → ' : ''}${lbl} · ${Math.round(curFps)} FPS`;
+      }
+      if (gfxChoice === 'auto' && mode === 'playing' && adaptiveCooldown <= 0) {
+        const idx = GFX_TIERS.indexOf(activeTier);
+        if (curFps < 27 && idx > 0) {
+          activeTier = GFX_TIERS[idx - 1];
+          highFpsStreak = 0; adaptiveCooldown = 3.5;
+          applyRendererQuality();
+          showToast({ icon: '⚡', title: `Graphics → ${GFX_PRESETS[activeTier].label}`, secret: false });
+        } else if (curFps > 55) {
+          highFpsStreak++;
+          const maxAuto = deviceMode === 'phone' ? GFX_TIERS.indexOf('high') : GFX_TIERS.length - 1;
+          if (highFpsStreak >= 4 && idx < maxAuto) {
+            activeTier = GFX_TIERS[idx + 1];
+            highFpsStreak = 0; adaptiveCooldown = 4.0;
+            applyRendererQuality();
+          }
+        } else {
+          highFpsStreak = 0;
+        }
+      }
+    }
+  }
+  const preset = GFX_PRESETS[activeTier] || GFX_PRESETS.medium;
 
   if (mode === 'playing' || mode === 'awakening') runTime += dt;
   if (mode === 'awakening') { awakeningTimer -= dt; if (awakeningTimer <= 0) mode = 'playing'; }
@@ -1722,9 +1880,10 @@ function animate() {
   const p = playerRoot.position;
   const zInfo = mode === 'title' ? { label: '☀️ Chill', haunt: 0, mood: 'chill', sky: [0x1477d4, 0x52c4ff, 0xffe9c7], fog: 0.0025, pCol: 0xffe9b8, pVy: 0.5, pSize: 0.28 } : getZoneInfo(p.x, p.z);
   if (mode === 'playing') {
-    phaseText.textContent = zInfo.label;
+    if (zInfo.label !== _lastPhaseTxt) { _lastPhaseTxt = zInfo.label; phaseText.textContent = zInfo.label; }
     sound.setMood(zInfo.mood);
-    trackPill.textContent = `♪ ${sound.getTrackName()}`;
+    const tName = `♪ ${sound.getTrackName()}`;
+    if (tName !== _lastTrackTxt) { _lastTrackTxt = tName; trackPill.textContent = tName; }
   }
 
   chaosLevel = THREE.MathUtils.lerp(chaosLevel, chaos ? 1 : 0, dt * 0.9);
@@ -1748,40 +1907,45 @@ function animate() {
   world.skyUniforms.uTop.value.copy(_skyCurTop);
   world.skyUniforms.uMid.value.copy(_skyCurMid);
   world.skyUniforms.uHor.value.copy(_skyCurHor);
-  scene.fog.color.copy(_skyCurHor).lerp(new THREE.Color(0x1e0530), corruptLevel * 0.72);
+  scene.fog.color.copy(_skyCurHor).lerp(_corruptFogCol, corruptLevel * 0.72);
   scene.fog.density = THREE.MathUtils.lerp(scene.fog.density, zInfo.fog + corruptLevel * 0.0022, skyLerp);
   hemi.intensity = THREE.MathUtils.lerp(1.1, 0.58, Math.max(hauntLevel, chaosLevel, corruptLevel * 0.85)) + lightning * 0.45;
   sun.intensity = THREE.MathUtils.lerp(1.52, 0.62, Math.max(hauntLevel, chaosLevel, corruptLevel * 0.9)) + lightning * 0.8;
   world.sunDisc.position.y = THREE.MathUtils.lerp(86, 12, Math.max(hauntLevel * 0.6, chaosLevel));
   world.sunHalo.position.copy(world.sunDisc.position);
 
-  // Update biome-adaptive floating ambient particles (snow, sakura petals, lava embers, neon sparkles, fireflies, wisps!)
-  ambPoints.position.set(p.x, p.y, p.z);
-  ambMat.color.lerp(_ambColor.setHex(zInfo.pCol), Math.min(1, dt * 2.5));
-  ambMat.size = THREE.MathUtils.lerp(ambMat.size, zInfo.pSize, Math.min(1, dt * 2.5));
-  const aArr = ambGeo.attributes.position.array;
-  const pVy = zInfo.pVy;
-  for (let i = 0; i < AMB_COUNT; i++) {
-    const ix = i * 3;
-    aArr[ix] += Math.sin(time * 0.9 + ambSeed[i]) * dt * (pVy < 0 ? 1.5 : 0.7);
-    aArr[ix + 1] += pVy * dt;
-    aArr[ix + 2] += Math.cos(time * 0.8 + ambSeed[i]) * dt * (pVy < 0 ? 1.1 : 0.7);
-    if (aArr[ix + 1] > 16) aArr[ix + 1] = 0.3;
-    if (aArr[ix + 1] < 0.2) aArr[ix + 1] = 15.8;
+  // Update biome-adaptive floating ambient particles (scaled/disabled automatically on low-spec phones!)
+  const activeAmb = particlesEnabled ? preset.ambCount : 0;
+  if (activeAmb > 0) {
+    ambPoints.position.set(p.x, p.y, p.z);
+    ambMat.color.lerp(_ambColor.setHex(zInfo.pCol), Math.min(1, dt * 2.5));
+    ambMat.size = THREE.MathUtils.lerp(ambMat.size, zInfo.pSize, Math.min(1, dt * 2.5));
+    const aArr = ambGeo.attributes.position.array;
+    const pVy = zInfo.pVy;
+    for (let i = 0; i < activeAmb; i++) {
+      const ix = i * 3;
+      aArr[ix] += Math.sin(time * 0.9 + ambSeed[i]) * dt * (pVy < 0 ? 1.5 : 0.7);
+      aArr[ix + 1] += pVy * dt;
+      aArr[ix + 2] += Math.cos(time * 0.8 + ambSeed[i]) * dt * (pVy < 0 ? 1.1 : 0.7);
+      if (aArr[ix + 1] > 16) aArr[ix + 1] = 0.3;
+      if (aArr[ix + 1] < 0.2) aArr[ix + 1] = 15.8;
+    }
+    ambGeo.attributes.position.needsUpdate = true;
   }
-  ambGeo.attributes.position.needsUpdate = true;
 
   if (chaos && mode === 'playing') {
     thunderTimer -= dt;
     if (thunderTimer <= 0) { thunderTimer = 5 + Math.random() * 5; lightning = 2.6; shake = Math.max(shake, 0.35); sound.playThunder(); }
   }
 
-  // Animated Ocean, Distant Sailboats, Clouds & Buoys
-  const wPos = world.waterMesh.geometry.attributes.position, wb = world.waterBase;
-  const amp = 0.24 + chaosLevel * 0.72;
-  for (let i = 0; i < wPos.count; i++) wPos.setY(i, Math.sin(wb[i * 3] * 0.09 + time * (1.5 + chaosLevel * 2)) * Math.cos(wb[i * 3 + 2] * 0.09 + time * 1.2) * amp);
-  wPos.needsUpdate = true;
-  world.waterMesh.material.color.lerpColors(new THREE.Color(0x00b4d8), new THREE.Color(0x12324d), Math.max(hauntLevel * 0.6, chaosLevel));
+  // Animated Ocean (throttled/skipped on Low/Potato presets!), Distant Sailboats, Clouds & Buoys
+  if (preset.waterRate > 0 && _frameCount % preset.waterRate === 0) {
+    const wPos = world.waterMesh.geometry.attributes.position, wb = world.waterBase;
+    const amp = 0.24 + chaosLevel * 0.72;
+    for (let i = 0; i < wPos.count; i++) wPos.setY(i, Math.sin(wb[i * 3] * 0.09 + time * (1.5 + chaosLevel * 2)) * Math.cos(wb[i * 3 + 2] * 0.09 + time * 1.2) * amp);
+    wPos.needsUpdate = true;
+  }
+  world.waterMesh.material.color.lerpColors(_waterCalmCol, _waterDarkCol, Math.max(hauntLevel * 0.6, chaosLevel));
   // Animate clouds & boats only when NOT being swallowed by the black hole!
   if (bhPhase !== 'grow' && bhPhase !== 'collapse') {
     for (const c of world.clouds) c.position.x = c.userData.bx + Math.sin(time * 0.04 * c.userData.spd) * 28;
@@ -2259,7 +2423,11 @@ function animate() {
       if (pState.onGround) { pState.stepAccum += hSpeed * dt; if (pState.stepAccum > 2.8) { pState.stepAccum = 0; sound.playFootstep(g.surface === 'wood'); } }
     }
     playerRoot.rotation.y = pState.yaw;
-    updateInteractables(); updateCompass(); drawMinimap();
+    // Throttled HUD & proximity scans (massive CPU savings on low-spec phones!)
+    _interactAccum += dt; _compassAccum += dt; _minimapAccum += dt;
+    if (_interactAccum >= 0.08) { _interactAccum = 0; updateInteractables(); }
+    if (_compassAccum >= 0.10) { _compassAccum = 0; updateCompass(); }
+    if (_minimapAccum >= 0.12) { _minimapAccum = 0; drawMinimap(); }
   }
 
   // Animate Player Avatar (GitHub GLB AnimationMixer / VRM anime bones / procedural Classic!)
@@ -2277,19 +2445,30 @@ function animate() {
     _debug.playerActiveClip = 'procedural:' + pMode;
   }
 
-  // Animate 48 Lively Roaming NPCs (waypoint routes, joggers, skaters, wanderers, dancers, foxes + distance-throttled animation!)
+  // Animate NPCs with adaptive crowd cap, distance culling & skeletal animation throttling!
   const camX = camera.position.x, camZ = camera.position.z;
   const npcTick = Math.floor(time * 60);
+  const npcCap = preset.npcCap || 48;
+  let npcAnimCount = 0;
   for (let ni = 0; ni < npcs.length; ni++) {
     const n = npcs[ni];
     const sh = npcShadows[ni];
     const npx = n.root.position.x, npz = n.root.position.z;
     const distSq = (npx - camX) * (npx - camX) + (npz - camZ) * (npz - camZ);
-    const far = distSq > 4200; // >65m away: throttle skeleton animation to keep budget phones silky smooth!
+    const keepAlways = n.aggro || n.knocked || bhPhase !== 'none' || n.name === 'Ruins Guard' || n.name === 'DJ SynthStem' || n.name === 'Lava Geologist';
+    if (!keepAlways && (distSq > preset.npcCullSq || (distSq > 900 && npcAnimCount >= npcCap))) {
+      n.root.visible = false;
+      if (sh) sh.visible = false;
+      continue;
+    }
+    if (!n.knocked && !n.root.visible && bhPhase === 'none') n.root.visible = true;
+    npcAnimCount++;
+    const far = distSq > preset.npcAnimSq;
+    const skip = far ? preset.animSkip : (activeTier === 'potato' ? 2 : 1);
     const animFn = n.isGLB ? animateGLBRig : animateHuman;
-    const runAnim = (opts, adt) => { if (!far || (npcTick + ni) % 3 === 0) animFn(n, far ? adt * 3 : adt, time, opts); };
+    const runAnim = (opts, adt) => { if (skip <= 1 || (npcTick + ni) % skip === 0) animFn(n, adt * skip, time, opts); };
     if (sh) {
-      sh.visible = !n.knocked && distSq < 9000;
+      sh.visible = !n.knocked && activeTier !== 'potato' && distSq < 6400;
       if (sh.visible) sh.position.set(npx, n.root.position.y + 0.04, npz);
     }
 
@@ -2506,7 +2685,7 @@ function animate() {
 
   for (let i = particles.length - 1; i >= 0; i--) {
     const pt = particles[i]; pt.life -= dt;
-    if (pt.life <= 0) { scene.remove(pt.m); pt.m.material.dispose(); particles.splice(i, 1); continue; }
+    if (pt.life <= 0) { scene.remove(pt.m); particles.splice(i, 1); continue; }
     pt.vy -= 16 * dt; pt.m.position.x += pt.vx * dt; pt.m.position.y += pt.vy * dt; pt.m.position.z += pt.vz * dt;
     pt.m.scale.setScalar(Math.max(0.05, pt.life / pt.max));
   }
@@ -2581,6 +2760,8 @@ if (_qs.get('autostart') === '1') {
     }
     if (_qs.get('blast') === '1') setTimeout(() => fireWeapon(), 700);
     if (_qs.get('toast') === '1') setTimeout(() => showToast(ACHIEVEMENTS[1]), 600);
+    if (_qs.get('settings') === '1') setTimeout(() => openSettings(), 350);
+    if (_qs.get('gfx') && GFX_PRESETS[_qs.get('gfx')]) setGfxChoice(_qs.get('gfx'));
     const demo = _qs.get('demo');
     if (demo === 'tree') {
       unlockWeapon('axe', true);

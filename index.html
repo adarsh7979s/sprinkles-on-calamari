@@ -32,6 +32,22 @@
       #scare-canvas { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 60; pointer-events: none; }
       #uni-flash { position: fixed; inset: 0; z-index: 40; pointer-events: none; opacity: 0; background: radial-gradient(circle, #ffffff 0%, #f15bb5 45%, #3a0ca3 100%); transition: opacity 0.12s linear; }
       #hurt-flash { position: fixed; inset: 0; z-index: 38; pointer-events: none; opacity: 0; background: radial-gradient(circle, transparent 42%, rgba(255,34,68,0.68) 100%); transition: opacity 0.12s linear; }
+      body.perf-low .pill, body.perf-low #compass, body.perf-low #weapon-bar, body.perf-low #caption,
+      body.perf-low .toast, body.perf-low .icon-btn, body.perf-low .subtitle, body.perf-low .seg,
+      body.perf-low .modal, body.perf-low #pc-keys {
+        backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+      }
+      #fps-pill { background: rgba(10, 14, 28, 0.85); color: #06d6a0; font-family: ui-monospace, monospace; font-size: 0.64rem; }
+      .set-row { display: flex; flex-direction: column; gap: 5px; text-align: left; }
+      .set-lbl { font-size: 0.72rem; font-weight: 900; color: #5b4d6d; text-transform: uppercase; letter-spacing: 0.08em; }
+      .set-seg { display: flex; flex-wrap: wrap; gap: 4px; background: #ede5d4; border: 2px solid var(--ink); border-radius: 12px; padding: 3px; }
+      .set-seg button {
+        flex: 1 1 auto; font-family: inherit; font-weight: 900; font-size: 0.74rem;
+        border: none; background: transparent; color: var(--ink); padding: 6px 8px; border-radius: 9px; cursor: pointer;
+      }
+      .set-seg button.active { background: var(--ink); color: #ffe27a; }
+      .set-toggle-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font-size: 0.8rem; font-weight: 800; }
+      .set-toggle-row label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
       .hidden { display: none !important; }
 
       /* --- TITLE / LOADING SCREEN (Mobile-First, Zero Overflow) --- */
@@ -375,6 +391,7 @@
       <div class="btn-row">
         <button id="btn-play" class="btn btn-play" type="button">PLAY</button>
         <button id="btn-title-trophies" class="btn btn-sec" type="button">🏆 <span id="title-count">0 / 31</span></button>
+        <button id="btn-title-settings" class="btn btn-sec" type="button" style="padding:11px 14px;" title="Settings">⚙️</button>
       </div>
       <div id="model-status">Loading imported 3D models…</div>
     </div>
@@ -396,6 +413,7 @@
           <div class="hud-row">
             <div id="phase-pill" class="pill"><span class="dot"></span><span id="phase-text">Chill</span></div>
             <div id="track-pill" class="pill track">♪ Sunset Steel</div>
+            <div id="fps-pill" class="pill hidden">-- FPS</div>
           </div>
         </div>
 
@@ -414,6 +432,7 @@
             <button id="btn-toggle-view" class="pill toggle" type="button" title="1P / 3P (V)">👁️ 1P</button>
             <button id="btn-toggle-device" class="pill toggle" type="button" title="Phone / PC">📱</button>
             <button id="btn-mute" class="icon-btn" type="button" title="Mute (M)">🔊</button>
+            <button id="btn-settings" class="icon-btn" type="button" title="Settings">⚙️</button>
             <button id="btn-fullscreen" class="icon-btn" type="button" title="Fullscreen">⛶</button>
             <button id="btn-restart" class="icon-btn" type="button" title="Restart (R)">↻</button>
           </div>
@@ -454,6 +473,50 @@
     </div>
 
     <div id="toasts"></div>
+
+    <!-- Settings Modal (Graphics + Adaptive Optimizer + Controls) -->
+    <div id="settings-modal" class="modal hidden">
+      <div class="card" style="width:min(440px,94vw);">
+        <div class="card-head">
+          <div>
+            <h2>Settings</h2>
+            <div id="gfx-status" class="card-sub">Adaptive Auto · Ready</div>
+          </div>
+          <button id="btn-close-settings" class="icon-btn" type="button" style="color:var(--ink);background:#ede5d4;border-color:var(--ink);">✕</button>
+        </div>
+        <div class="set-row">
+          <div class="set-lbl">Graphics Quality</div>
+          <div class="set-seg" id="set-gfx-seg">
+            <button type="button" data-gfx="auto">Auto</button>
+            <button type="button" data-gfx="potato">Potato</button>
+            <button type="button" data-gfx="low">Low</button>
+            <button type="button" data-gfx="medium">Med</button>
+            <button type="button" data-gfx="high">High</button>
+            <button type="button" data-gfx="ultra">Ultra</button>
+          </div>
+        </div>
+        <div class="set-row">
+          <div class="set-lbl">Controls &amp; Camera</div>
+          <div class="set-seg">
+            <button type="button" id="set-dev-phone">📱 Phone</button>
+            <button type="button" id="set-dev-pc">💻 PC</button>
+            <button type="button" id="set-view-1p">👁️ 1P</button>
+            <button type="button" id="set-view-3p">🧍 3P</button>
+          </div>
+        </div>
+        <div class="set-row">
+          <div class="set-lbl">Performance Options</div>
+          <div class="set-toggle-row">
+            <label><input type="checkbox" id="opt-show-fps" /> Show FPS</label>
+            <label><input type="checkbox" id="opt-particles" checked /> Particles</label>
+            <label><input type="checkbox" id="opt-mute" /> Mute Audio</label>
+          </div>
+        </div>
+        <div class="card-foot">
+          <span>Auto lowers graphics if FPS drops on low-spec phones.</span>
+        </div>
+      </div>
+    </div>
 
     <!-- Trophy Modal -->
     <div id="trophy-modal" class="modal hidden">
