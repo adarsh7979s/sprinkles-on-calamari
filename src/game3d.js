@@ -85,12 +85,44 @@ const isLowSpec = (isTouchDefault && (_devMem <= 4 || _cores <= 4)) || isAndroid
 
 const GFX_TIERS = ['potato', 'low', 'medium', 'high', 'ultra'];
 const GFX_PRESETS = {
-  potato: { label: 'Potato', pixelRatio: 0.6,  far: 560, npcCullSq: 2025, npcAnimSq: 484,  npcCap: 16, animSkip: 4, waterRate: 0, ambCount: 0,   maxParticles: 22, blur: false },
-  low:    { label: 'Low',    pixelRatio: 0.78, far: 560, npcCullSq: 3600, npcAnimSq: 900,  npcCap: 24, animSkip: 3, waterRate: 4, ambCount: 35,  maxParticles: 36, blur: false },
-  medium: { label: 'Med',    pixelRatio: 0.95, far: 580, npcCullSq: 6400, npcAnimSq: 1800, npcCap: 34, animSkip: 2, waterRate: 2, ambCount: 75,  maxParticles: 52, blur: false },
-  high:   { label: 'High',   pixelRatio: 1.25, far: 620, npcCullSq: 14400,npcAnimSq: 4200, npcCap: 48, animSkip: 2, waterRate: 1, ambCount: 115, maxParticles: 68, blur: true  },
-  ultra:  { label: 'Ultra',  pixelRatio: 1.75, far: 680, npcCullSq: 9e8,  npcAnimSq: 8000, npcCap: 48, animSkip: 1, waterRate: 1, ambCount: 150, maxParticles: 80, blur: true  },
+  // Crisp-first presets: NEVER blur the screen below sharp resolution on Auto/Low/Med!
+  // FPS comes from fast Lambert shaders, behind-camera NPC culling, and throttled CPU work.
+  potato: { label: 'Potato', pixelRatio: 0.85, far: 560, npcCullSq: 3600,  npcAnimSq: 625,  npcCap: 20, animSkip: 4, waterRate: 4, ambCount: 25,  maxParticles: 28, blur: false },
+  low:    { label: 'Low',    pixelRatio: 1.0,  far: 560, npcCullSq: 6400,  npcAnimSq: 1225, npcCap: 28, animSkip: 3, waterRate: 3, ambCount: 45,  maxParticles: 40, blur: false },
+  medium: { label: 'Med',    pixelRatio: 1.15, far: 580, npcCullSq: 10000, npcAnimSq: 2500, npcCap: 38, animSkip: 2, waterRate: 2, ambCount: 80,  maxParticles: 56, blur: false },
+  high:   { label: 'High',   pixelRatio: 1.35, far: 620, npcCullSq: 16900, npcAnimSq: 4900, npcCap: 48, animSkip: 2, waterRate: 1, ambCount: 115, maxParticles: 68, blur: true  },
+  ultra:  { label: 'Ultra',  pixelRatio: 1.75, far: 680, npcCullSq: 9e8,   npcAnimSq: 8000, npcCap: 48, animSkip: 1, waterRate: 1, ambCount: 150, maxParticles: 80, blur: true  },
 };
+
+// Convert matte MeshStandardMaterial -> fast MeshLambertMaterial on mobile/low-spec!
+// Preserves ALL textures, colors, crisp lighting, shiny metals, transparency, and emissives
+// while cutting mobile GPU fragment shader cost dramatically with zero blurry downscaling!
+const _lambertCache = new WeakMap();
+function optimizeMaterialsForMobile(root) {
+  if (!root) return;
+  root.traverse((obj) => {
+    if (!obj.isMesh || !obj.material) return;
+    const convertOne = (m) => {
+      if (!m || !m.isMeshStandardMaterial) return m;
+      if (m.metalness > 0.35 || m.transparent || m.emissiveIntensity > 0.25) return m;
+      if (_lambertCache.has(m)) return _lambertCache.get(m);
+      const lm = new THREE.MeshLambertMaterial({
+        color: m.color ? m.color.clone() : 0xffffff,
+        map: m.map || null,
+        emissive: m.emissive ? m.emissive.clone() : 0x000000,
+        emissiveMap: m.emissiveMap || null,
+        emissiveIntensity: m.emissiveIntensity || 0,
+        side: m.side,
+        flatShading: Boolean(m.flatShading),
+        vertexColors: Boolean(m.vertexColors),
+        alphaTest: m.alphaTest || 0,
+      });
+      _lambertCache.set(m, lm);
+      return lm;
+    };
+    obj.material = Array.isArray(obj.material) ? obj.material.map(convertOne) : convertOne(obj.material);
+  });
+}
 
 function pickAutoStartTier() {
   if (isLowSpec) return 'low';
@@ -106,13 +138,16 @@ let particlesEnabled = localStorage.getItem('soc_particles') !== '0';
 let fpsFrames = 0, fpsAccum = 0, curFps = 60, highFpsStreak = 0, adaptiveCooldown = 0;
 
 // --- THREE.JS SETUP ---
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: deviceMode === 'pc' && !isLowSpec, powerPreference: isTouchDefault ? 'low-power' : 'default' });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: deviceMode === 'pc' && !isLowSpec, powerPreference: 'default' });
 let camera = null;
 function applyRendererQuality() {
   const preset = GFX_PRESETS[activeTier] || GFX_PRESETS.medium;
   const dpr = Math.min(window.devicePixelRatio || 1, preset.pixelRatio);
-  renderer.setPixelRatio(Math.max(0.55, dpr));
+  renderer.setPixelRatio(Math.max(0.8, dpr));
   renderer.setSize(window.innerWidth, window.innerHeight);
+  // Crisp bright LinearToneMapping on Low/Med/Potato saves heavy ACES shader math per pixel!
+  renderer.toneMapping = activeTier === 'high' || activeTier === 'ultra' ? THREE.ACESFilmicToneMapping : THREE.LinearToneMapping;
+  renderer.toneMappingExposure = activeTier === 'high' || activeTier === 'ultra' ? 1.08 : 1.04;
   if (camera) {
     camera.far = preset.far;
     camera.updateProjectionMatrix();
@@ -146,6 +181,7 @@ function setGfxChoice(c) {
   localStorage.setItem('soc_gfx', c);
   activeTier = c === 'auto' ? pickAutoStartTier() : (GFX_PRESETS[c] ? c : 'medium');
   highFpsStreak = 0; adaptiveCooldown = 3.0;
+  if (activeTier === 'potato' || activeTier === 'low') optimizeMaterialsForMobile(scene);
   applyRendererQuality();
 }
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -182,6 +218,7 @@ function clearPendingTimers() { for (const id of pendingTimers) clearTimeout(id)
 // --- BUILD WORLD & ENTITIES ---
 const world = buildWorld3D(scene);
 let npcs = createNPCs3D(scene, null);
+if (deviceMode === 'phone' || isLowSpec || isAndroid) optimizeMaterialsForMobile(scene);
 const monster = createSeaMonster3D(scene);
 const { boat, gulls } = createBoatAndGulls3D(scene);
 let colSnapshot = world.colliders.snapshot();
@@ -344,6 +381,7 @@ loadAllGLBAssets((done, total) => {
   colSnapshot = world.colliders.snapshot();
   for (const n of npcs) scene.remove(n.root);
   npcs = createNPCs3D(scene, models);
+  if (deviceMode === 'phone' || isLowSpec || isAndroid) optimizeMaterialsForMobile(scene);
   _debug.npcImportedCount = npcs.filter((n) => n.isImported).length;
   rebuildNpcShadows();
   spawnSkyBirds(models);
@@ -1234,6 +1272,8 @@ function resetRun() {
   titleScreen.classList.add('hidden'); endingModal.classList.add('hidden'); trophyModal.classList.add('hidden');
   hud.classList.remove('hidden');
   syncModeUI();
+  updateCompass();
+  drawMinimap();
   achievements.unlock('play');
   showCaption('Walk up to anything & tap INTERACT [E] — explore the island, 3 haunted rituals, and the Fog Bell!');
 }
@@ -1853,7 +1893,8 @@ function animate() {
       }
       if (gfxChoice === 'auto' && mode === 'playing' && adaptiveCooldown <= 0) {
         const idx = GFX_TIERS.indexOf(activeTier);
-        if (curFps < 27 && idx > 0) {
+        // Auto stops at 'low' (1.0x crisp native resolution!) — never blurs into Potato automatically!
+        if (curFps < 27 && idx > 1) {
           activeTier = GFX_TIERS[idx - 1];
           highFpsStreak = 0; adaptiveCooldown = 3.5;
           applyRendererQuality();
@@ -1914,19 +1955,20 @@ function animate() {
   world.sunDisc.position.y = THREE.MathUtils.lerp(86, 12, Math.max(hauntLevel * 0.6, chaosLevel));
   world.sunHalo.position.copy(world.sunDisc.position);
 
-  // Update biome-adaptive floating ambient particles (scaled/disabled automatically on low-spec phones!)
+  // Update biome-adaptive floating ambient particles (sparse update on Low/Med = 2x cheaper, still smooth!)
   const activeAmb = particlesEnabled ? preset.ambCount : 0;
-  if (activeAmb > 0) {
+  if (activeAmb > 0 && (activeTier === 'high' || activeTier === 'ultra' || _frameCount % 2 === 0)) {
+    const pDt = activeTier === 'high' || activeTier === 'ultra' ? dt : dt * 2;
     ambPoints.position.set(p.x, p.y, p.z);
-    ambMat.color.lerp(_ambColor.setHex(zInfo.pCol), Math.min(1, dt * 2.5));
-    ambMat.size = THREE.MathUtils.lerp(ambMat.size, zInfo.pSize, Math.min(1, dt * 2.5));
+    ambMat.color.lerp(_ambColor.setHex(zInfo.pCol), Math.min(1, pDt * 2.5));
+    ambMat.size = THREE.MathUtils.lerp(ambMat.size, zInfo.pSize, Math.min(1, pDt * 2.5));
     const aArr = ambGeo.attributes.position.array;
     const pVy = zInfo.pVy;
     for (let i = 0; i < activeAmb; i++) {
       const ix = i * 3;
-      aArr[ix] += Math.sin(time * 0.9 + ambSeed[i]) * dt * (pVy < 0 ? 1.5 : 0.7);
-      aArr[ix + 1] += pVy * dt;
-      aArr[ix + 2] += Math.cos(time * 0.8 + ambSeed[i]) * dt * (pVy < 0 ? 1.1 : 0.7);
+      aArr[ix] += Math.sin(time * 0.9 + ambSeed[i]) * pDt * (pVy < 0 ? 1.5 : 0.7);
+      aArr[ix + 1] += pVy * pDt;
+      aArr[ix + 2] += Math.cos(time * 0.8 + ambSeed[i]) * pDt * (pVy < 0 ? 1.1 : 0.7);
       if (aArr[ix + 1] > 16) aArr[ix + 1] = 0.3;
       if (aArr[ix + 1] < 0.2) aArr[ix + 1] = 15.8;
     }
@@ -2445,8 +2487,9 @@ function animate() {
     _debug.playerActiveClip = 'procedural:' + pMode;
   }
 
-  // Animate NPCs with adaptive crowd cap, distance culling & skeletal animation throttling!
+  // Animate NPCs with behind-camera culling, adaptive crowd cap & skeletal animation throttling!
   const camX = camera.position.x, camZ = camera.position.z;
+  const camFx = Math.sin(camState.yaw), camFz = Math.cos(camState.yaw);
   const npcTick = Math.floor(time * 60);
   const npcCap = preset.npcCap || 48;
   let npcAnimCount = 0;
@@ -2454,9 +2497,11 @@ function animate() {
     const n = npcs[ni];
     const sh = npcShadows[ni];
     const npx = n.root.position.x, npz = n.root.position.z;
-    const distSq = (npx - camX) * (npx - camX) + (npz - camZ) * (npz - camZ);
+    const dxC = npx - camX, dzC = npz - camZ;
+    const distSq = dxC * dxC + dzC * dzC;
+    const behindCam = mode === 'playing' && distSq > 64 && (dxC * camFx + dzC * camFz) < -3.5;
     const keepAlways = n.aggro || n.knocked || bhPhase !== 'none' || n.name === 'Ruins Guard' || n.name === 'DJ SynthStem' || n.name === 'Lava Geologist';
-    if (!keepAlways && (distSq > preset.npcCullSq || (distSq > 900 && npcAnimCount >= npcCap))) {
+    if (!keepAlways && (behindCam || distSq > preset.npcCullSq || (distSq > 900 && npcAnimCount >= npcCap))) {
       n.root.visible = false;
       if (sh) sh.visible = false;
       continue;
