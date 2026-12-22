@@ -1573,7 +1573,57 @@ document.getElementById('title-view-3p').addEventListener('click', () => setView
 });
 btnToggleDevice.addEventListener('click', () => setDeviceMode(deviceMode === 'phone' ? 'pc' : 'phone'));
 btnToggleView.addEventListener('click', () => setViewMode(viewMode === '1p' ? '3p' : '1p'));
-document.getElementById('btn-play').addEventListener('click', () => { sound.unlock(); sound.startMusic(); resetRun(); });
+const isAndroid = /Android/i.test(navigator.userAgent || '');
+const btnFullscreen = document.getElementById('btn-fullscreen');
+function getFullscreenEl() {
+  return document.fullscreenElement || document.webkitFullscreenElement || null;
+}
+function enterFullscreen() {
+  if (getFullscreenEl()) return;
+  const el = document.documentElement;
+  const req = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (!req) return;
+  try {
+    const res = req.call(el, { navigationUI: 'hide' });
+    if (res && typeof res.catch === 'function') res.catch(() => {});
+  } catch {}
+}
+function toggleFullscreen() {
+  const exit = document.exitFullscreen || document.webkitExitFullscreen;
+  if (getFullscreenEl() && exit) {
+    try {
+      const res = exit.call(document);
+      if (res && typeof res.catch === 'function') res.catch(() => {});
+    } catch {}
+  } else {
+    enterFullscreen();
+  }
+}
+function syncFullscreenUI() {
+  const fs = Boolean(getFullscreenEl());
+  if (btnFullscreen) btnFullscreen.textContent = fs ? '⤡' : '⛶';
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  applyRendererQuality();
+  if (scareAnim.active) scareAnim.resize();
+}
+document.addEventListener('fullscreenchange', syncFullscreenUI);
+document.addEventListener('webkitfullscreenchange', syncFullscreenUI);
+
+// Enter fullscreen immediately when an Android user touches anywhere on the title/loading screen
+const onTitleTouchFs = () => {
+  if (isAndroid && !titleScreen.classList.contains('hidden')) enterFullscreen();
+};
+titleScreen.addEventListener('pointerdown', onTitleTouchFs, { passive: true });
+titleScreen.addEventListener('touchstart', onTitleTouchFs, { passive: true });
+if (btnFullscreen) btnFullscreen.addEventListener('click', toggleFullscreen);
+
+document.getElementById('btn-play').addEventListener('click', () => {
+  if (isAndroid) enterFullscreen();
+  sound.unlock();
+  sound.startMusic();
+  resetRun();
+});
 document.getElementById('btn-again').addEventListener('click', resetRun);
 document.getElementById('btn-restart').addEventListener('click', resetRun);
 document.getElementById('btn-mute').addEventListener('click', () => { sound.unlock(); document.getElementById('btn-mute').textContent = sound.toggleMute() ? '🔇' : '🔊'; });
