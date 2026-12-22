@@ -333,4 +333,37 @@ export class SoundEngine {
   playFreeze() { this.playTone(980, 'sine', 0.28, 0.14, 0, 1880); this.playNoise(0.18, 0.1, 4200); }
   playFlame() { this.playNoise(0.2, 0.2, 1100); this.playTone(130, 'sawtooth', 0.14, 0.08, 480, 72); }
   playPlayerHurt() { this.playTone(190, 'sawtooth', 0.18, 0.2, 900, 70); this.playNoise(0.12, 0.18, 1200); }
+  playBlueVortex() {
+    this.unlock();
+    this.playTone(260, 'sine', 0.9, 0.18, 1200, 68);
+    this.playTone(520, 'triangle', 0.65, 0.09, 2400, 140);
+    this.playNoise(0.75, 0.14, 1500);
+  }
+  playRedReversal() {
+    this.unlock();
+    this.playTone(880, 'triangle', 0.16, 0.12, 3200, 1320);
+    setTimeout(() => {
+      this.playNoise(0.7, 0.36, 1250);
+      this.playTone(120, 'sawtooth', 0.55, 0.24, 520, 32);
+    }, 90);
+  }
+  playLimitlessMix() {
+    this.unlock();
+    this.playTone(196, 'sine', 1.4, 0.16, 1400, 784);
+    this.playTone(293.66, 'sawtooth', 1.4, 0.08, 1800, 1174);
+    this.playNoise(1.3, 0.14, 2400);
+    setTimeout(() => {
+      this.playNoise(0.95, 0.38, 1600);
+      [261.63, 392, 523.25, 783.99, 1046.5].forEach((f, i) => {
+        setTimeout(() => this.playTone(f, 'triangle', 0.8, 0.12, 2600, f * 0.92), i * 40);
+      });
+    }, 1250);
+  }
+  playHollowPurple() {
+    this.unlock();
+    this.playNoise(1.6, 0.36, 1800);
+    this.playTone(140, 'sawtooth', 1.45, 0.22, 1200, 42);
+    this.playTone(440, 'triangle', 1.15, 0.14, 2800, 110);
+    this.playTone(880, 'sine', 0.6, 0.09, 0, 220);
+  }
 }

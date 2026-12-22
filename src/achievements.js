@@ -39,6 +39,12 @@ export const ACHIEVEMENTS = [
   { id: 'mountain_mover', icon: '⛰️', title: 'Bye Bye Mountain', desc: 'Turned an entire mountain or volcano peak into rubble!', hint: 'Fire the Rocket Launcher at a mountain or volcano peak.', secret: true },
   { id: 'cosmic_doom', icon: '🌌', title: 'Cosmic Doomholder', desc: 'Unearthed the rarest secret: the Universe Blaster!', hint: 'Search behind the darkest northern volcano crag.', secret: true },
   { id: 'ending_universe', icon: '✨', title: 'Universe Erased', desc: 'Blasted the entire world at once. Clean slate!', hint: 'Fire the secret Universe Blaster.', secret: true },
+
+  // --- LIMITLESS / GOJO SATORU TECHNIQUES ---
+  { id: 'limitless_blue', icon: '🔵', title: 'Lapse: Blue', desc: 'Collected Gojo’s attracting negative-space vortex!', hint: 'Check beside the Sakura Garden Koi Pond.', secret: false },
+  { id: 'limitless_red', icon: '🔴', title: 'Reversal: Red', desc: 'Collected Gojo’s explosive repulsive RCT sphere!', hint: 'Check the eastern entrance of Volcano Ridge.', secret: false },
+  { id: 'hollow_purple', icon: '🟣', title: 'Hollow: Purple', desc: 'Wielded the imaginary mass that erases everything!', hint: 'Collect Hollow Purple at Haunted Cove or mix Blue + Red.', secret: false },
+  { id: 'mixed_purple', icon: '♾️', title: 'Imaginary Fusion', desc: 'Mixed Hollow Blue + Hollow Red into Hollow Purple!', hint: 'Collect both Blue and Red, then press MIX [X].', secret: true },
 ];
 
 export class AchievementManager {

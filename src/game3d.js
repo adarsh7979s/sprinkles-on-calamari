@@ -20,8 +20,8 @@ const isTouchDefault = window.matchMedia?.('(pointer: coarse)').matches || 'onto
 const _urlDevice = new URLSearchParams(window.location.search).get('device');
 let deviceMode = _urlDevice === 'phone' || _urlDevice === 'pc' ? _urlDevice : (localStorage.getItem('soc_device') || (isTouchDefault ? 'phone' : 'pc'));
 let viewMode = localStorage.getItem('soc_view') || '3p';
-const VALID_CHARS = new Set(['robot', 'soldier', 'xbot', 'alicia', 'astronaut', 'toon']);
-let charChoice = localStorage.getItem('soc_char') || 'robot'; // 'robot' | 'soldier' | 'xbot' | 'alicia' | 'astronaut' | 'toon'
+const VALID_CHARS = new Set(['robot', 'soldier', 'xbot', 'alicia', 'astronaut', 'gojo', 'toon']);
+let charChoice = localStorage.getItem('soc_char') || 'robot'; // 'robot' | 'soldier' | 'xbot' | 'alicia' | 'astronaut' | 'gojo' | 'toon'
 if (!VALID_CHARS.has(charChoice)) { charChoice = 'robot'; localStorage.setItem('soc_char', 'robot'); }
 
 // --- DOM REFS ---
@@ -38,6 +38,8 @@ const btnKick = document.getElementById('btn-kick');
 const weaponBar = document.getElementById('weapon-bar');
 const pcFireBtn = document.getElementById('pc-fire-btn');
 const btnFire = document.getElementById('btn-fire');
+const pcMixBtn = document.getElementById('pc-mix-btn');
+const btnMix = document.getElementById('btn-mix');
 const btnWpNext = document.getElementById('btn-wp-next');
 const destPct = document.getElementById('dest-pct');
 const questPill = document.getElementById('quest-pill');
@@ -106,17 +108,30 @@ function optimizeMaterialsForMobile(root) {
       if (!m || !m.isMeshStandardMaterial) return m;
       if (m.metalness > 0.35 || m.transparent || m.emissiveIntensity > 0.25) return m;
       if (_lambertCache.has(m)) return _lambertCache.get(m);
-      const lm = new THREE.MeshLambertMaterial({
-        color: m.color ? m.color.clone() : 0xffffff,
-        map: m.map || null,
-        emissive: m.emissive ? m.emissive.clone() : 0x000000,
-        emissiveMap: m.emissiveMap || null,
-        emissiveIntensity: m.emissiveIntensity || 0,
-        side: m.side,
-        flatShading: Boolean(m.flatShading),
-        vertexColors: Boolean(m.vertexColors),
-        alphaTest: m.alphaTest || 0,
-      });
+      // Glossy low-roughness surfaces (water, oasis, ice, glass) get cheap specular sheen via MeshPhongMaterial!
+      const lm = m.roughness < 0.28
+        ? new THREE.MeshPhongMaterial({
+            color: m.color ? m.color.clone() : 0xffffff,
+            map: m.map || null,
+            specular: new THREE.Color(0xdff9ff),
+            shininess: 68,
+            emissive: m.emissive ? m.emissive.clone() : 0x000000,
+            emissiveMap: m.emissiveMap || null,
+            emissiveIntensity: m.emissiveIntensity || 0,
+            side: m.side,
+            flatShading: Boolean(m.flatShading),
+          })
+        : new THREE.MeshLambertMaterial({
+            color: m.color ? m.color.clone() : 0xffffff,
+            map: m.map || null,
+            emissive: m.emissive ? m.emissive.clone() : 0x000000,
+            emissiveMap: m.emissiveMap || null,
+            emissiveIntensity: m.emissiveIntensity || 0,
+            side: m.side,
+            flatShading: Boolean(m.flatShading),
+            vertexColors: Boolean(m.vertexColors),
+            alphaTest: m.alphaTest || 0,
+          });
       _lambertCache.set(m, lm);
       return lm;
     };
@@ -140,6 +155,7 @@ let fpsFrames = 0, fpsAccum = 0, curFps = 60, highFpsStreak = 0, adaptiveCooldow
 // --- THREE.JS SETUP ---
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: deviceMode === 'pc' && !isLowSpec, powerPreference: 'default' });
 let camera = null;
+let _rimReady = false;
 function applyRendererQuality() {
   const preset = GFX_PRESETS[activeTier] || GFX_PRESETS.medium;
   const dpr = Math.min(window.devicePixelRatio || 1, preset.pixelRatio);
@@ -148,6 +164,7 @@ function applyRendererQuality() {
   // Crisp bright LinearToneMapping on Low/Med/Potato saves heavy ACES shader math per pixel!
   renderer.toneMapping = activeTier === 'high' || activeTier === 'ultra' ? THREE.ACESFilmicToneMapping : THREE.LinearToneMapping;
   renderer.toneMappingExposure = activeTier === 'high' || activeTier === 'ultra' ? 1.08 : 1.04;
+  if (_rimReady) rimLight.visible = activeTier === 'high' || activeTier === 'ultra';
   if (camera) {
     camera.far = preset.far;
     camera.updateProjectionMatrix();
@@ -198,6 +215,12 @@ scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff5da, 1.5);
 sun.position.set(-40, 62, 34);
 scene.add(sun);
+// Cool Roblox-Future rim light (active on High/Ultra, hidden on Low/Potato for zero GPU overhead!)
+const rimLight = new THREE.DirectionalLight(0x8be9fd, 0.45);
+rimLight.position.set(42, 24, -48);
+rimLight.visible = activeTier === 'high' || activeTier === 'ultra';
+scene.add(rimLight);
+_rimReady = true;
 
 const _vA = new THREE.Vector3();
 const _vB = new THREE.Vector3();
@@ -424,8 +447,8 @@ function getBurstMat(hex) {
   if (!m) { m = new THREE.MeshBasicMaterial({ color: hex }); _burstMats.set(hex, m); }
   return m;
 }
-const _waterCalmCol = new THREE.Color(0x00b4d8);
-const _waterDarkCol = new THREE.Color(0x12324d);
+const _waterCalmCol = new THREE.Color(0xffffff);
+const _waterDarkCol = new THREE.Color(0x2a5278);
 const _corruptFogCol = new THREE.Color(0x1e0530);
 
 // Sleek flat confetti ribbons
@@ -485,7 +508,7 @@ function syncModeUI() {
   document.getElementById('title-dev-pc').classList.toggle('active', deviceMode === 'pc');
   document.getElementById('title-view-1p').classList.toggle('active', viewMode === '1p');
   document.getElementById('title-view-3p').classList.toggle('active', viewMode === '3p');
-  ['robot', 'soldier', 'xbot', 'alicia', 'astronaut', 'toon'].forEach((k) => {
+  ['robot', 'soldier', 'xbot', 'alicia', 'astronaut', 'gojo', 'toon'].forEach((k) => {
     const el = document.getElementById(`title-char-${k}`);
     if (el) el.classList.toggle('active', charChoice === k);
   });
@@ -500,10 +523,13 @@ function syncModeUI() {
   fpHeld.visible = viewMode === '1p' && playing;
   tpWeaponMount.visible = viewMode === '3p' && playing && Boolean(equippedWeapon);
   const hasWp = playing && ownedWeapons.size > 0;
+  const canMix = playing && ownedWeapons.has('blue') && ownedWeapons.has('red');
   weaponBar.classList.toggle('hidden', !hasWp);
   weaponBar.classList.toggle('phone', deviceMode === 'phone');
   pcFireBtn.classList.toggle('hidden', !hasWp || deviceMode !== 'pc');
   btnFire.classList.toggle('hidden', !hasWp || deviceMode !== 'phone');
+  if (pcMixBtn) pcMixBtn.classList.toggle('hidden', !canMix || deviceMode !== 'pc');
+  if (btnMix) btnMix.classList.toggle('hidden', !canMix || deviceMode !== 'phone');
   btnWpNext.classList.toggle('hidden', ownedWeapons.size < 2 || deviceMode !== 'phone');
   crosshair.classList.toggle('aim', Boolean(playing && equippedWeapon && viewMode === '1p'));
 }
@@ -577,8 +603,10 @@ function selectWeapon(id) {
   fpM.scale.setScalar(id === 'rocket' ? 0.72 : id === 'missile' ? 0.8 : 0.95);
   fpWeaponMount.add(fpM);
   const tpM = createWeaponMesh(id);
-  tpM.scale.setScalar(id === 'rocket' ? 0.95 : 1.15);
+  const isLim = id === 'blue' || id === 'red' || id === 'purple';
+  tpM.scale.setScalar(isLim ? 0.58 : id === 'rocket' ? 0.95 : 1.15);
   tpM.rotation.y = Math.PI; // Aim forward (+Z) matching playerRoot facing!
+  tpWeaponMount.position.set(isLim ? -0.68 : -0.55, isLim ? 1.24 : 1.05, isLim ? 0.52 : 0.42);
   tpWeaponMount.add(tpM);
   const w = WEAPONS[id];
   pcFireBtn.textContent = `[F] ${w.icon} Fire`;
@@ -602,12 +630,18 @@ function unlockWeapon(id, equip = true) {
     sound.playPickup();
     achievements.unlock('armed');
     if (id === 'universe') achievements.unlock('cosmic_doom');
+    if (id === 'blue') achievements.unlock('limitless_blue');
+    if (id === 'red') achievements.unlock('limitless_red');
+    if (id === 'purple') achievements.unlock('hollow_purple');
     const w = WEAPONS[id];
-    spawnBurst(_vA.copy(playerRoot.position).add(_vB.set(0, 2.0, 0)), [w.color, 0xffffff], 8, 5, 7, 0.75);
-    showCaption(`${w.icon} UNLOCKED: ${w.name}! ${w.desc}`, 4200);
+    spawnBurst(_vA.copy(playerRoot.position).add(_vB.set(0, 2.0, 0)), [w.color, 0xffffff], 10, 5, 7, 0.75);
+    const mixHint = (id === 'blue' && ownedWeapons.has('red')) || (id === 'red' && ownedWeapons.has('blue'))
+      ? ' BOTH ORBS READY — PRESS MIX [X] FOR HOLLOW PURPLE!'
+      : '';
+    showCaption(`${w.icon} UNLOCKED: ${w.name}! ${w.desc}${mixHint}`, mixHint ? 5600 : 4200);
   }
   if (equip || !equippedWeapon) selectWeapon(id);
-  else renderWeaponBar();
+  else { renderWeaponBar(); syncModeUI(); }
 }
 
 function updateDestructionHUD() {
@@ -628,7 +662,7 @@ function updateQuestHUD() {
   }
 }
 
-const swGeo = new THREE.SphereGeometry(1, 14, 10);
+const swGeo = new THREE.SphereGeometry(1, 24, 18);
 const clodGeo = new THREE.DodecahedronGeometry(0.28, 0);
 const leafGeo = new THREE.PlaneGeometry(0.42, 0.24);
 const logGeo = new THREE.CylinderGeometry(0.18, 0.22, 1.35, 6);
@@ -648,6 +682,9 @@ const leafParticles = []; // gently fluttering green/pink leaves!
 const crackMarks = [];   // visible bark cracks on chopped trunks!
 const dustRings = [];    // expanding ground splash dust rings!
 const fallingRocks = []; // dodgeable incoming mountain boulders that can kill the player!
+const blueVortices = []; // active Lapse: Blue vacuum singularities!
+const purpleBeams = [];  // active Hollow Purple imaginary-mass erasure orbs!
+let mixState = null;     // active Blue + Red -> Hollow Purple fusion animation!
 let corruptLevel = 0;
 let bhPhase = 'none';    // 'none' | 'bullet' | 'grow' | 'collapse'
 let bhTimer = 0;
@@ -1093,6 +1130,79 @@ function getAimDir(out) {
   return out;
 }
 
+function makeLimitlessOrb(kind, rad = 1.0) {
+  const g = new THREE.Group();
+  const coreCol = kind === 'blue' ? 0xdff6ff : kind === 'red' ? 0xffe5ec : 0xfaf0ff;
+  const midCol = kind === 'blue' ? 0x0088ff : kind === 'red' ? 0xff1e56 : 0x9b5de5;
+  const rCol1 = kind === 'blue' ? 0x00f5d4 : kind === 'red' ? 0xff758f : 0x00a8ff;
+  const rCol2 = kind === 'blue' ? 0x0055ff : kind === 'red' ? 0xff5400 : 0xff1e56;
+  const core = new THREE.Mesh(new THREE.SphereGeometry(rad * 0.62, 20, 16), new THREE.MeshBasicMaterial({ color: coreCol }));
+  const aura = new THREE.Mesh(new THREE.SphereGeometry(rad * 1.1, 22, 16), new THREE.MeshBasicMaterial({ color: midCol, transparent: true, opacity: 0.54, depthWrite: false }));
+  const ring1 = new THREE.Mesh(new THREE.TorusGeometry(rad * 1.48, rad * 0.085, 8, 32), new THREE.MeshBasicMaterial({ color: rCol1 }));
+  ring1.rotation.x = Math.PI * 0.36;
+  const ring2 = new THREE.Mesh(new THREE.TorusGeometry(rad * 1.82, rad * 0.06, 7, 32), new THREE.MeshBasicMaterial({ color: rCol2, transparent: true, opacity: 0.85 }));
+  ring2.rotation.y = Math.PI * 0.44;
+  g.add(core, aura, ring1, ring2);
+  g.userData = { core, aura, ring1, ring2 };
+  return g;
+}
+
+function disposeGroupMeshes(g) {
+  if (!g) return;
+  g.traverse((o) => { if (o.isMesh && o.material) o.material.dispose?.(); });
+  if (g.parent) g.parent.remove(g);
+}
+
+function triggerLimitlessMix() {
+  if (mode !== 'playing' || !ownedWeapons.has('blue') || !ownedWeapons.has('red') || mixState || universeActive) return;
+  if (!trophyModal.classList.contains('hidden')) return;
+  sound.unlock();
+  sound.playLimitlessMix();
+  playerCastTimer = 1.95;
+  const bOrb = makeLimitlessOrb('blue', 0.65);
+  const rOrb = makeLimitlessOrb('red', 0.65);
+  const pOrb = makeLimitlessOrb('purple', 0.15);
+  pOrb.visible = false;
+  scene.add(bOrb, rOrb, pOrb);
+  mixState = { t: 0, dur: 1.85, collided: false, bOrb, rOrb, pOrb };
+  showCaption('♾️ Nine Ropes · Polarized Light · Mixing BLUE + RED…', 2400);
+}
+
+function launchHollowBlue(origin, aim) {
+  sound.playBlueVortex();
+  shake = Math.max(shake, 0.32);
+  const orb = makeLimitlessOrb('blue', 0.95);
+  orb.position.copy(origin).addScaledVector(aim, 2.2);
+  scene.add(orb);
+  blueVortices.push({ mesh: orb, vel: aim.clone().multiplyScalar(22), life: 3.1, max: 3.1, radius: 18 });
+  showCaption('🔵 Cursed Technique Lapse: BLUE!', 1500);
+}
+
+function launchHollowRed(origin, aim) {
+  sound.playRedReversal();
+  shake = Math.max(shake, 0.42);
+  const orb = makeLimitlessOrb('red', 0.85);
+  orb.position.copy(origin).addScaledVector(aim, 1.8);
+  scene.add(orb);
+  projectiles.push({
+    mesh: orb, isGroup: true, vel: aim.clone().multiplyScalar(54), life: 1.8,
+    kind: 'red', subKind: 'red', damage: 180, tier: 3, radius: 20, color: 0xff1e56,
+  });
+  showCaption('🔴 Cursed Technique Reversal: RED!', 1500);
+}
+
+function launchHollowPurple(origin, aim) {
+  sound.playHollowPurple();
+  shake = Math.max(shake, 1.15);
+  lightning = Math.max(lightning, 1.9);
+  const orb = makeLimitlessOrb('purple', 1.85);
+  orb.position.copy(origin).addScaledVector(aim, 2.8);
+  scene.add(orb);
+  purpleBeams.push({ mesh: orb, vel: aim.clone().multiplyScalar(42), life: 2.75, max: 2.75, radius: 9.2 });
+  spawnShockwave(orb.position, 8, 0x9b5de5, 0.45);
+  showCaption('🟣 Hollow Technique: PURPLE!', 2000);
+}
+
 function fireWeapon() {
   if (mode !== 'playing' || !equippedWeapon || weaponCooldown > 0 || universeActive) return;
   if (!trophyModal.classList.contains('hidden')) return;
@@ -1110,6 +1220,10 @@ function fireWeapon() {
   const origin = viewMode === '1p'
     ? camera.position.clone()
     : playerRoot.position.clone().add(_vB.set(0, 1.5, 0));
+
+  if (w.kind === 'blue') { playerCastTimer = 0.7; launchHollowBlue(origin, aim); return; }
+  if (w.kind === 'red') { playerCastTimer = 0.6; launchHollowRed(origin, aim); return; }
+  if (w.kind === 'purple') { playerCastTimer = 1.1; launchHollowPurple(origin, aim); return; }
 
   if (w.kind === 'melee') {
     if (w.id === 'axe') sound.playAxeChop();
@@ -1220,10 +1334,13 @@ function resetRun() {
   uniFlash.style.opacity = '0';
   clearFxList(debrisChunks); clearFxList(leafParticles); clearFxList(crackMarks);
   clearFxList(dustRings); clearFxList(fallingRocks);
+  while (blueVortices.length) disposeGroupMeshes(blueVortices.pop().mesh);
+  while (purpleBeams.length) disposeGroupMeshes(purpleBeams.pop().mesh);
+  if (mixState) { disposeGroupMeshes(mixState.bOrb); disposeGroupMeshes(mixState.rOrb); disposeGroupMeshes(mixState.pOrb); mixState = null; }
   for (const c of world.clouds) { c.visible = true; c.scale.setScalar(1); c.position.y = 48 + (world.clouds.indexOf(c) % 4) * 12; }
   questState.sword = 'none'; questState.saber = 'none'; questState.discoJumps = 0;
   questState.missile = 'none'; questState.cores = 0; updateQuestHUD();
-  while (projectiles.length) { const pr = projectiles.pop(); scene.remove(pr.mesh); pr.mesh.material?.dispose(); }
+  while (projectiles.length) { const pr = projectiles.pop(); if (pr.isGroup) disposeGroupMeshes(pr.mesh); else { scene.remove(pr.mesh); pr.mesh.material?.dispose(); } }
   while (shockwaves.length) { const sw = shockwaves.pop(); scene.remove(sw.m); sw.m.material?.dispose(); }
   world.colliders.restore(colSnapshot);
   for (const d of world.destructibles) {
@@ -1650,12 +1767,14 @@ btnUse.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropag
 btnPunch.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); doPlayerStrike('punch'); });
 btnKick.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); doPlayerStrike('kick'); });
 btnFire.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); fireWeapon(); });
+if (btnMix) btnMix.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); triggerLimitlessMix(); });
 btnWpNext.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); cycleWeapon(); });
 btnSprint.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); phoneSprint = !phoneSprint; btnSprint.classList.toggle('active', phoneSprint); });
 pcInteractBtn.addEventListener('click', performInteract);
 pcPunchBtn.addEventListener('click', () => doPlayerStrike('punch'));
 pcKickBtn.addEventListener('click', () => doPlayerStrike('kick'));
 pcFireBtn.addEventListener('click', fireWeapon);
+if (pcMixBtn) pcMixBtn.addEventListener('click', triggerLimitlessMix);
 
 const keys = new Set();
 window.addEventListener('keydown', (e) => {
@@ -1666,6 +1785,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyJ' && mode === 'playing') doPlayerStrike('punch');
   if (e.code === 'KeyK' && mode === 'playing') doPlayerStrike('kick');
   if (e.code === 'KeyF' && mode === 'playing') fireWeapon();
+  if (e.code === 'KeyX' && mode === 'playing') triggerLimitlessMix();
   if (e.code === 'BracketRight' && mode === 'playing') cycleWeapon();
   if (e.code === 'BracketLeft' && mode === 'playing') {
     const list = WEAPON_ORDER.filter((id) => ownedWeapons.has(id));
@@ -1696,7 +1816,7 @@ document.getElementById('title-dev-phone').addEventListener('click', () => setDe
 document.getElementById('title-dev-pc').addEventListener('click', () => setDeviceMode('pc'));
 document.getElementById('title-view-1p').addEventListener('click', () => setViewMode('1p'));
 document.getElementById('title-view-3p').addEventListener('click', () => setViewMode('3p'));
-['robot', 'soldier', 'xbot', 'alicia', 'astronaut', 'toon'].forEach((k) => {
+['robot', 'soldier', 'xbot', 'alicia', 'astronaut', 'gojo', 'toon'].forEach((k) => {
   const el = document.getElementById(`title-char-${k}`);
   if (el) el.addEventListener('click', () => setCharChoice(k));
 });
@@ -1860,7 +1980,12 @@ function drawMinimap() {
   if (!ritualsDone.has('tide')) dot(-148, -4, '#00f5d4', 3.0);
   if (!ritualsDone.has('candle')) dot(148, -2, '#ff595e', 3.0);
   if (!ritualsDone.has('tent')) dot(-82, -10, '#39ff14', 3.0);
-  // ALL weapon pickups stay truly hidden (no minimap dots!)
+  // Show uncollected Limitless power-up orbs clearly on the minimap!
+  for (const pk of pickups) {
+    if (pk.collected || !pk.spec.limitless) continue;
+    const c = pk.spec.id === 'blue' ? '#00a8ff' : pk.spec.id === 'red' ? '#ff1e56' : '#c77dff';
+    dot(pk.spec.x, pk.spec.z, c, 2.8);
+  }
   dot(0, 68.5, '#ffd166', 3.0); dot(25, 30, '#ffffff', 2.4);
   dot(playerRoot.position.x, playerRoot.position.z, '#ff2a6d', 3.2);
 }
@@ -1986,6 +2111,10 @@ function animate() {
     const amp = 0.24 + chaosLevel * 0.72;
     for (let i = 0; i < wPos.count; i++) wPos.setY(i, Math.sin(wb[i * 3] * 0.09 + time * (1.5 + chaosLevel * 2)) * Math.cos(wb[i * 3 + 2] * 0.09 + time * 1.2) * amp);
     wPos.needsUpdate = true;
+  }
+  if (world.waterTex) {
+    world.waterTex.offset.x = (time * 0.045) % 1;
+    world.waterTex.offset.y = (time * 0.025) % 1;
   }
   world.waterMesh.material.color.lerpColors(_waterCalmCol, _waterDarkCol, Math.max(hauntLevel * 0.6, chaosLevel));
   // Animate clouds & boats only when NOT being swallowed by the black hole!
@@ -2152,14 +2281,146 @@ function animate() {
       }
     }
     if (exploded) {
-      if (pr.kind === 'missile') triggerExplosion(pr.mesh.position, pr.radius, pr.tier, pr.color, false);
+      if (pr.kind === 'red') {
+        // Reversal: Red -> HUGE 2x outward repulsive shockwave!
+        spawnShockwave(pr.mesh.position, pr.radius, 0xff1e56, 0.72);
+        spawnShockwave(pr.mesh.position, pr.radius * 0.65, 0xffffff, 0.35);
+        spawnDirtSplash(pr.mesh.position, 18, 1.5);
+        spawnBurst(pr.mesh.position, [0xff1e56, 0xff758f, 0xffffff, 0xff5400], 30, 18, 13, 1.0);
+        shake = Math.max(shake, 1.25);
+        lightning = Math.max(lightning, 1.2);
+        for (const d of world.destructibles) {
+          if (d.destroyed || d.tier > pr.tier) continue;
+          if (Math.hypot(d.x - pr.mesh.position.x, d.z - pr.mesh.position.z) <= pr.radius + d.r) destroyTarget(d, pr.mesh.position, 26);
+        }
+        for (const n of npcs) {
+          if (Math.hypot(n.root.position.x - pr.mesh.position.x, n.root.position.z - pr.mesh.position.z) <= pr.radius + 2.0) blastNPC(n, pr.mesh.position, 42, true);
+        }
+      } else if (pr.kind === 'missile') triggerExplosion(pr.mesh.position, pr.radius, pr.tier, pr.color, false);
       else if (pr.kind === 'rocket') triggerExplosion(pr.mesh.position, pr.radius, pr.tier, pr.color, true);
       else {
         spawnDirtSplash(pr.mesh.position, 6, 0.52);
         spawnBurst(pr.mesh.position, [pr.color, 0xffffff], 7, 4, 4, 0.4);
       }
-      scene.remove(pr.mesh); pr.mesh.material?.dispose();
+      if (pr.isGroup) disposeGroupMeshes(pr.mesh);
+      else { scene.remove(pr.mesh); pr.mesh.material?.dispose(); }
       projectiles.splice(i, 1);
+    }
+  }
+
+  // Update Active Lapse: Blue vacuum singularities (pulls NPCs, debris & props inward, then implodes!)
+  for (let i = blueVortices.length - 1; i >= 0; i--) {
+    const bv = blueVortices[i];
+    bv.life -= dt;
+    const damp = Math.max(0.15, bv.life / bv.max);
+    bv.mesh.position.addScaledVector(bv.vel, dt * damp * 0.65);
+    const { ring1, ring2, aura } = bv.mesh.userData;
+    ring1.rotation.z += dt * 7.5; ring1.rotation.x += dt * 3.0;
+    ring2.rotation.x -= dt * 8.2; ring2.rotation.y += dt * 4.5;
+    aura.scale.setScalar(0.95 + Math.sin(time * 18) * 0.14);
+    const bp = bv.mesh.position;
+    if (Math.random() < 0.7) spawnBurst(_vA.set(bp.x + (Math.random() - 0.5) * 6, bp.y + (Math.random() - 0.5) * 3, bp.z + (Math.random() - 0.5) * 6), [0x00a8ff, 0x00f5d4, 0xffffff], 1, 2.5, 1.5, 0.35);
+    // Gravitational inward pull on NPCs!
+    for (const n of npcs) {
+      if (n.knocked) continue;
+      const dx = bp.x - n.root.position.x, dz = bp.z - n.root.position.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < bv.radius && dist > 0.8) {
+        const pull = (1 - dist / bv.radius) * 18 * dt;
+        n.root.position.x += (dx / dist) * pull;
+        n.root.position.z += (dz / dist) * pull;
+        n.root.rotation.y += dt * 6;
+      } else if (dist <= 1.8) {
+        damageNPC(n, 45 * dt, bp, { knockback: 2 });
+      }
+    }
+    // Pull loose debris clods inward toward the negative-space core!
+    for (const ch of debrisChunks) {
+      const dx = bp.x - ch.mesh.position.x, dy = bp.y - ch.mesh.position.y, dz = bp.z - ch.mesh.position.z;
+      const dist = Math.hypot(dx, dy, dz);
+      if (dist < bv.radius && dist > 0.5) {
+        ch.vx += (dx / dist) * 38 * dt; ch.vy += (dy / dist) * 38 * dt; ch.vz += (dz / dist) * 38 * dt;
+      }
+    }
+    if (bv.life <= 0) {
+      triggerExplosion(bp, 14, 3, 0x00a8ff, false);
+      disposeGroupMeshes(bv.mesh);
+      blueVortices.splice(i, 1);
+    }
+  }
+
+  // Update Active Hollow Purple piercing erasure orbs (vaporizes EVERYTHING in its path!)
+  for (let i = purpleBeams.length - 1; i >= 0; i--) {
+    const pb = purpleBeams[i];
+    pb.life -= dt;
+    pb.mesh.position.addScaledVector(pb.vel, dt);
+    const { ring1, ring2, aura } = pb.mesh.userData;
+    ring1.rotation.z += dt * 11; ring2.rotation.x -= dt * 12;
+    aura.scale.setScalar(1.0 + Math.sin(time * 24) * 0.16);
+    const pp = pb.mesh.position;
+    if (_frameCount % 2 === 0) {
+      spawnBurst(pp, [0x9b5de5, 0xf15bb5, 0x00a8ff, 0xff1e56, 0xffffff], 2, 7, 5, 0.55);
+      spawnShockwave(pp, 4.8, 0x9b5de5, 0.25);
+    }
+    for (const d of world.destructibles) {
+      if (d.destroyed || d.tier > 5) continue;
+      if (Math.hypot(d.x - pp.x, d.z - pp.z) <= pb.radius + d.r) destroyTarget(d, pp, 32);
+    }
+    for (const n of npcs) {
+      if (n.knocked) continue;
+      if (Math.hypot(n.root.position.x - pp.x, n.root.position.z - pp.z) <= pb.radius + 2.2) blastNPC(n, pp, 38, true);
+    }
+    if (pb.life <= 0) {
+      spawnShockwave(pp, 18, 0xf15bb5, 0.65);
+      disposeGroupMeshes(pb.mesh);
+      purpleBeams.splice(i, 1);
+    }
+  }
+
+  // Cinematic Blue + Red -> Hollow Purple Fusion Sequence right in front of ANY character!
+  if (mixState) {
+    mixState.t += dt;
+    const u = Math.min(1, mixState.t / mixState.dur);
+    const fx = Math.sin(camState.yaw), fz = Math.cos(camState.yaw);
+    const rx = -Math.cos(camState.yaw), rz = Math.sin(camState.yaw);
+    const cx = playerRoot.position.x + fx * 3.4, cy = playerRoot.position.y + 1.85, cz = playerRoot.position.z + fz * 3.4;
+    if (u < 0.72) {
+      const k = u / 0.72;
+      const sep = (1 - k * k) * 2.5;
+      const spin = k * Math.PI * 3.5;
+      const ox = Math.cos(spin) * sep, oz = Math.sin(spin) * sep * 0.45;
+      mixState.bOrb.position.set(cx + rx * ox, cy + Math.sin(spin) * sep * 0.25, cz + rz * ox + oz);
+      mixState.rOrb.position.set(cx - rx * ox, cy - Math.sin(spin) * sep * 0.25, cz - rz * ox - oz);
+      mixState.bOrb.userData.ring1.rotation.z += dt * 10;
+      mixState.rOrb.userData.ring1.rotation.z -= dt * 10;
+      if (_frameCount % 2 === 0) {
+        spawnBurst(_vA.set(cx, cy, cz), [0x00a8ff, 0xff1e56, 0x9b5de5, 0xffffff], 2, 6, 4, 0.35);
+      }
+    } else {
+      if (!mixState.collided) {
+        mixState.collided = true;
+        mixState.bOrb.visible = false; mixState.rOrb.visible = false;
+        mixState.pOrb.visible = true;
+        mixState.pOrb.position.set(cx, cy, cz);
+        shake = Math.max(shake, 1.1);
+        lightning = Math.max(lightning, 2.0);
+        spawnShockwave(_vA.set(cx, cy, cz), 14, 0x9b5de5, 0.65);
+        spawnBurst(_vA.set(cx, cy, cz), [0x9b5de5, 0xf15bb5, 0x00a8ff, 0xff1e56, 0xffffff], 24, 12, 10, 0.9);
+        achievements.unlock('mixed_purple');
+        unlockWeapon('purple', true);
+        showCaption('🟣 IMAGINARY TECHNIQUE: HOLLOW PURPLE UNLOCKED!', 3800);
+      }
+      const pGrow = (u - 0.72) / 0.28;
+      mixState.pOrb.position.set(cx, cy, cz);
+      mixState.pOrb.scale.setScalar(1 + pGrow * 9.5);
+      mixState.pOrb.userData.ring1.rotation.z += dt * 14;
+      mixState.pOrb.userData.ring2.rotation.x -= dt * 14;
+    }
+    if (u >= 1) {
+      disposeGroupMeshes(mixState.bOrb);
+      disposeGroupMeshes(mixState.rOrb);
+      disposeGroupMeshes(mixState.pOrb);
+      mixState = null;
     }
   }
 
@@ -2841,6 +3102,36 @@ if (_qs.get('autostart') === '1') {
         bhPhase = 'grow'; bhTimer = 1.65; bhRadius = 9.2; corruptLevel = 0.95;
         world.skyUniforms.uCorrupt.value = 0.95;
       }, 320);
+    } else if (demo === 'gojo') {
+      setCharChoice('gojo');
+      setViewMode('3p');
+      unlockWeapon('blue', false);
+      unlockWeapon('red', false);
+      unlockWeapon('purple', true);
+      // Wait for Gojo FBX async load, then frame front-3/4 close-up!
+      const waitGojo = setInterval(() => {
+        if (loadedModels && loadedModels.has('gojo')) {
+          clearInterval(waitGojo);
+          setCharChoice('gojo');
+          window.__GAME_DEBUG__.teleport(0, -18, 0);
+          camState.yaw = Math.PI; camState.pitch = -0.06; camState.dist = 4.4;
+          pState.yaw = 0;
+        }
+      }, 150);
+    } else if (demo === 'mix') {
+      setViewMode('3p');
+      unlockWeapon('blue', false);
+      unlockWeapon('red', false);
+      setTimeout(() => { triggerLimitlessMix(); if (mixState) mixState.t = 0.65; }, 500);
+    } else if (demo === 'purple') {
+      setViewMode('3p');
+      unlockWeapon('blue', false);
+      unlockWeapon('red', false);
+      unlockWeapon('purple', true);
+      setTimeout(() => fireWeapon(), 550);
+    } else if (demo === 'water') {
+      window.__GAME_DEBUG__.teleport(0, 42, 0);
+      camState.yaw = 0.25; camState.pitch = -0.28; camState.dist = 10;
     }
   }, 180);
 }

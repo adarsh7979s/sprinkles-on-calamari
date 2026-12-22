@@ -56,10 +56,21 @@ export function getGroundHeight(x, z) {
 function makePlankTexture(dark = false) {
   const c = document.createElement('canvas'); c.width = 256; c.height = 256;
   const ctx = c.getContext('2d');
-  const tones = dark ? ['#5d505c', '#4e424d', '#665763', '#463b45'] : ['#c88e5c', '#bc814f', '#d19866', '#b67a48'];
+  const tones = dark ? ['#5d505c', '#4e424d', '#685866', '#443943'] : ['#cf9460', '#be814d', '#d8a06d', '#b57845'];
   for (let i = 0; i < 8; i++) {
-    ctx.fillStyle = tones[i % tones.length]; ctx.fillRect(0, i * 32, 256, 30);
-    ctx.fillStyle = dark ? '#2a222b' : '#6c4523'; ctx.fillRect(0, i * 32 + 30, 256, 2);
+    const y = i * 32;
+    ctx.fillStyle = tones[i % tones.length]; ctx.fillRect(0, y, 256, 30);
+    // Subtle wood-grain streaks + crisp top bevel highlight (Roblox-Future wood finish!)
+    ctx.fillStyle = dark ? 'rgba(255,255,255,0.06)' : 'rgba(255,238,204,0.22)';
+    ctx.fillRect(0, y, 256, 3);
+    ctx.fillStyle = dark ? 'rgba(0,0,0,0.16)' : 'rgba(110,66,28,0.16)';
+    for (let g = 0; g < 6; g++) ctx.fillRect(Math.random() * 60, y + 6 + g * 4, 150 + Math.random() * 90, 1.5);
+    // Recessed plank seam & tiny nail heads
+    ctx.fillStyle = dark ? '#241c26' : '#5f3b1c'; ctx.fillRect(0, y + 30, 256, 2);
+    const nx = (i % 2 === 0 ? 18 : 140);
+    ctx.fillStyle = dark ? '#1c1520' : '#4a2e16';
+    ctx.fillRect(nx, y + 6, 4, 4); ctx.fillRect(nx, y + 20, 4, 4);
+    ctx.fillRect((nx + 128) % 248, y + 6, 4, 4); ctx.fillRect((nx + 128) % 248, y + 20, 4, 4);
   }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 8); t.colorSpace = THREE.SRGBColorSpace;
@@ -69,10 +80,18 @@ function makePlankTexture(dark = false) {
 function makeSandTexture() {
   const c = document.createElement('canvas'); c.width = 256; c.height = 256;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#f5d78c'; ctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 1400; i++) {
-    ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,248,224,0.38)' : 'rgba(198,148,74,0.28)';
-    ctx.fillRect(Math.random() * 256, Math.random() * 256, 2.6, 2.6);
+  ctx.fillStyle = '#f6da92'; ctx.fillRect(0, 0, 256, 256);
+  // Soft wind-carved beach ripple dunes
+  for (let y = 0; y < 256; y += 24) {
+    const grad = ctx.createLinearGradient(0, y, 0, y + 24);
+    grad.addColorStop(0, 'rgba(255,250,224,0.22)');
+    grad.addColorStop(0.5, 'rgba(218,168,84,0.14)');
+    grad.addColorStop(1, 'rgba(255,250,224,0.0)');
+    ctx.fillStyle = grad; ctx.fillRect(0, y, 256, 24);
+  }
+  for (let i = 0; i < 1600; i++) {
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(255,252,235,0.48)' : 'rgba(188,136,64,0.26)';
+    ctx.fillRect(Math.random() * 256, Math.random() * 256, 2.4, 2.4);
   }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(28, 10); t.colorSpace = THREE.SRGBColorSpace;
@@ -82,13 +101,61 @@ function makeSandTexture() {
 function makeGrassTexture() {
   const c = document.createElement('canvas'); c.width = 256; c.height = 256;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#4cb86e'; ctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 1000; i++) {
-    ctx.fillStyle = Math.random() > 0.5 ? 'rgba(128,232,132,0.34)' : 'rgba(38,118,68,0.28)';
-    ctx.fillRect(Math.random() * 256, Math.random() * 256, 3, 5);
+  ctx.fillStyle = '#48b86a'; ctx.fillRect(0, 0, 256, 256);
+  // Lush dappled sunlit patches + stylized grass blades + tiny wildflowers
+  for (let p = 0; p < 18; p++) {
+    ctx.fillStyle = p % 2 === 0 ? 'rgba(104,224,126,0.2)' : 'rgba(34,116,66,0.14)';
+    ctx.beginPath(); ctx.arc(Math.random() * 256, Math.random() * 256, 22 + Math.random() * 24, 0, Math.PI * 2); ctx.fill();
+  }
+  for (let i = 0; i < 1100; i++) {
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(132,236,136,0.38)' : 'rgba(32,110,62,0.3)';
+    ctx.fillRect(Math.random() * 256, Math.random() * 256, 2.5, 5.5);
+  }
+  for (let f = 0; f < 22; f++) {
+    ctx.fillStyle = f % 3 === 0 ? 'rgba(255,255,255,0.75)' : 'rgba(255,224,102,0.7)';
+    ctx.fillRect(Math.random() * 256, Math.random() * 256, 3, 3);
   }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(26, 14); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+function makePathTexture() {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#b9a384'; ctx.fillRect(0, 0, 256, 256);
+  const cols = ['#e9dac0', '#e0cfa9', '#efe2cb', '#d8c59e'];
+  for (let r = 0; r < 4; r++) {
+    const off = (r % 2) * 32;
+    for (let k = -1; k < 5; k++) {
+      ctx.fillStyle = cols[(r * 3 + k + 4) % cols.length];
+      ctx.fillRect(k * 64 + off + 3, r * 64 + 3, 58, 58);
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      ctx.fillRect(k * 64 + off + 3, r * 64 + 3, 58, 4);
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(4, 16); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+function makeWaterTexture() {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#00a8cc'; ctx.fillRect(0, 0, 256, 256);
+  // Crisp Roblox-style shimmering water caustic rings!
+  for (let i = 0; i < 48; i++) {
+    const x = Math.random() * 256, y = Math.random() * 256, r = 12 + Math.random() * 26;
+    ctx.strokeStyle = i % 2 === 0 ? 'rgba(180,250,255,0.34)' : 'rgba(0,95,148,0.28)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.ellipse(x, y, r * 1.4, r * 0.72, (i % 5) * 0.3, 0, Math.PI * 2); ctx.stroke();
+  }
+  for (let s = 0; s < 140; s++) {
+    ctx.fillStyle = 'rgba(255,255,255,0.42)';
+    ctx.fillRect(Math.random() * 256, Math.random() * 256, 6, 1.8);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(22, 22); t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
 
@@ -137,7 +204,7 @@ function makeRitualCircle(color) {
 
 export function buildWorld3D(scene) {
   const refs = {
-    waterMesh: null, waterBase: null, skyUniforms: null, sunDisc: null, sunHalo: null, clouds: [],
+    waterMesh: null, waterBase: null, waterTex: null, skyUniforms: null, sunDisc: null, sunHalo: null, clouds: [],
     distantBoats: [], mountains: [],
     ferrisWheel: null, ferrisGondolas: [], ferrisDeck: null, ferrisTargetSpeed: 0.28, ferrisSpeed: 0.28,
     carouselPivot: null, lighthouseBeam: null, lighthouseBeamMat: null,
@@ -254,12 +321,13 @@ export function buildWorld3D(scene) {
     regD(grp, mx, mz, r * 0.95, 4, 'mountain', 'Giant Mountain', 1);
   });
 
-  // --- ENORMOUS SPARKLING OCEAN ---
+  // --- ENORMOUS SPARKLING OCEAN (Roblox-style animated caustic shimmer!) ---
   const waterGeo = new THREE.PlaneGeometry(760, 720, 28, 24);
   waterGeo.rotateX(-Math.PI / 2);
-  const waterMesh = new THREE.Mesh(waterGeo, new THREE.MeshStandardMaterial({ color: 0x00b4d8, roughness: 0.2, metalness: 0.16, flatShading: true }));
+  const waterTex = makeWaterTexture();
+  const waterMesh = new THREE.Mesh(waterGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, map: waterTex, roughness: 0.14, metalness: 0.24, flatShading: false }));
   waterMesh.position.set(0, 0, 10); scene.add(waterMesh);
-  refs.waterMesh = waterMesh; refs.waterBase = waterGeo.attributes.position.array.slice();
+  refs.waterMesh = waterMesh; refs.waterBase = waterGeo.attributes.position.array.slice(); refs.waterTex = waterTex;
 
   // Distant cruising sailboats on the horizon!
   const sailMat = new THREE.MeshBasicMaterial({ color: 0xfffdf5, side: THREE.DoubleSide });
@@ -313,7 +381,7 @@ export function buildWorld3D(scene) {
   const darkWoodMat = new THREE.MeshStandardMaterial({ map: makePlankTexture(true), roughness: 0.92 });
   const postMat = new THREE.MeshStandardMaterial({ color: 0x6c4523, roughness: 0.92 });
   const railMat = new THREE.MeshStandardMaterial({ color: 0xfff5e4, roughness: 0.72 });
-  const pathMat = new THREE.MeshStandardMaterial({ color: 0xe8d5b5, roughness: 0.9 });
+  const pathMat = new THREE.MeshStandardMaterial({ map: makePathTexture(), roughness: 0.82 });
 
   const promenade = new THREE.Mesh(new THREE.BoxGeometry(208, 0.16, 5.2), woodMat);
   promenade.position.set(0, 1.21, -29); scene.add(promenade);
@@ -978,6 +1046,7 @@ export function createNPCs3D(scene, models = null) {
     { pos: [58, 1.28, -42],     glb: 'robot', tint: 0xff00aa, tintMix: 0.45, scale: 0.92, role: 'dance', behavior: 'dance', panicable: true, name: 'Groove Bot', line: 'Synchronized dancing module: ENGAGED!' },
 
     // --- Sakura Blossom Zen Garden (-36, -98) ---
+    { pos: [-31.5, 1.15, -73.5], yaw: 0.3, glb: 'gojo', role: 'cast', behavior: 'idle', panicable: false, name: 'Satoru Gojo', line: 'Grab Hollow Blue by the Koi Pond & Hollow Red by Volcano Ridge — then press MIX [X] for Hollow Purple!' },
     { pos: [-36, 1.15, -83],    glb: null, shirt: 0xffb3c6, pants: 0x5c3d35, hairStyle: 'bun', behavior: 'circle', cx: -36, cz: -98, r: 9.8, speed: 2.3, panicable: true, name: 'Sakura Stroller', line: 'Watch the koi fish circle under the cherry blossoms...' },
     { pos: [-36, 1.15, -72],    glb: 'xbot', tint: 0xff8fab, tintMix: 0.55, scale: 0.95, behavior: 'route', route: [[-36, -70], [-36, -86], [-26, -88], [-26, -108], [-36, -86]], speed: 2.6, pause: 2.0, panicable: true, name: 'Zen Bot', line: 'Inner peace achieved amidst pink petals.' },
 

@@ -14,7 +14,9 @@ import * as THREE from 'three';
 export const WEAPON_ORDER = [
   'bat', 'axe', 'sword', 'hammer', 'saber',
   'pistol', 'smg', 'shotgun', 'freeze', 'flamethrower',
-  'missile', 'rocket', 'universe',
+  'missile', 'rocket',
+  'blue', 'red', 'purple',
+  'universe',
 ];
 
 export const WEAPONS = {
@@ -78,6 +80,21 @@ export const WEAPONS = {
     tier: 4, range: 320, cooldown: 1.35, damage: 999, instantBlast: true, blastRadius: 36, kind: 'rocket',
     desc: 'INSTANT BLAST: obliterates ENTIRE MOUNTAINS & crowds together!', color: 0xff7b00,
   },
+  blue: {
+    id: 'blue', icon: '🔵', name: 'Hollow Blue', short: 'Blue',
+    tier: 3, range: 78, cooldown: 1.25, damage: 95, blastRadius: 18, kind: 'blue',
+    desc: 'Lapse: Blue — creates a vacuum vortex that pulls everything inward! Mix with Red [X]!', color: 0x00a8ff,
+  },
+  red: {
+    id: 'red', icon: '🔴', name: 'Hollow Red', short: 'Red',
+    tier: 3, range: 78, cooldown: 1.15, damage: 180, instantBlast: true, blastRadius: 20, kind: 'red',
+    desc: 'Reversal: Red — explosive outward blast (2x force)! Mix with Blue [X]!', color: 0xff1e56,
+  },
+  purple: {
+    id: 'purple', icon: '🟣', name: 'Hollow Purple', short: 'Purple',
+    tier: 5, range: 115, cooldown: 1.85, damage: 9999, instantBlast: true, blastRadius: 24, kind: 'purple',
+    desc: 'Imaginary Technique: Purple — erases trees, rocks, buildings, mountains & crowds in a void beam!', color: 0x9b5de5,
+  },
   universe: {
     id: 'universe', icon: '🌌', name: 'World Destroyer', short: 'Destroyer',
     tier: 99, range: 600, cooldown: 4.0, damage: 9999, instantBlast: true, blastRadius: 500, kind: 'universe',
@@ -97,6 +114,9 @@ export const PICKUP_SPECS = [
   { id: 'freeze',       x: 57.5,   z: -112.5, y: 1.22, hidden: true, hint: 'Behind the Frosty Peak Igloo.' },
   { id: 'flamethrower', x: -66.5,  z: -83.5,  y: 1.20, hidden: true, hint: 'Behind the East Volcano basalt ridge.' },
   { id: 'rocket',       x: -165.0, z: 16.0,   y: 1.50, hidden: true, hint: 'Behind the Haunted Lighthouse tower.' },
+  { id: 'blue',         x: -24.0,  z: -89.0,  y: 1.22, hidden: false, limitless: true, hint: 'Glowing electric-blue orb by the Sakura Garden Koi Pond.' },
+  { id: 'red',          x: -62.0,  z: -83.0,  y: 1.22, hidden: false, limitless: true, hint: 'Glowing crimson orb at the eastern edge of Volcano Ridge.' },
+  { id: 'purple',       x: -158.0, z: -16.0,  y: 1.52, hidden: false, limitless: true, hint: 'Glowing violet Void Altar at Haunted Lighthouse Cove (or mix Blue + Red!).' },
   { id: 'universe',     x: -112.0, z: -114.0, y: 1.20, hidden: true, hint: 'Deep behind the darkest far-NW volcano crag…' },
 ];
 
@@ -192,6 +212,26 @@ export function createWeaponMesh(id) {
     });
     const shield = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.28, 0.08), new THREE.MeshStandardMaterial({ color: 0xffbe0b, metalness: 0.6 }));
     shield.position.set(0, 0.12, -0.35); g.add(shield);
+  } else if (id === 'blue' || id === 'red' || id === 'purple') {
+    const coreHex = id === 'blue' ? 0xdff6ff : id === 'red' ? 0xffe0e9 : 0xf7e6ff;
+    const midHex = id === 'blue' ? 0x0088ff : id === 'red' ? 0xff1e56 : 0x9b5de5;
+    const ringHex = id === 'blue' ? 0x00f5d4 : id === 'red' ? 0xff758f : 0xf15bb5;
+    const rad = id === 'purple' ? 0.24 : 0.19;
+    const core = new THREE.Mesh(new THREE.SphereGeometry(rad * 0.72, 12, 10), new THREE.MeshBasicMaterial({ color: coreHex }));
+    core.position.set(0, 0.12, -0.24); g.add(core);
+    const aura = new THREE.Mesh(
+      new THREE.SphereGeometry(rad * 1.18, 12, 10),
+      new THREE.MeshBasicMaterial({ color: midHex, transparent: true, opacity: 0.62, depthWrite: false })
+    );
+    aura.position.copy(core.position); g.add(aura);
+    const r1 = new THREE.Mesh(new THREE.TorusGeometry(rad * 1.65, 0.022, 6, 20), new THREE.MeshBasicMaterial({ color: ringHex }));
+    r1.position.copy(core.position); r1.rotation.x = Math.PI * 0.36; g.add(r1);
+    const r2 = new THREE.Mesh(new THREE.TorusGeometry(rad * 1.95, 0.018, 6, 20), new THREE.MeshBasicMaterial({ color: id === 'purple' ? 0x00a8ff : midHex, transparent: true, opacity: 0.85 }));
+    r2.position.copy(core.position); r2.rotation.y = Math.PI * 0.45; g.add(r2);
+    if (id === 'purple') {
+      const r3 = new THREE.Mesh(new THREE.TorusGeometry(rad * 2.15, 0.016, 6, 20), new THREE.MeshBasicMaterial({ color: 0xff1e56, transparent: true, opacity: 0.85 }));
+      r3.position.copy(core.position); r3.rotation.x = -Math.PI * 0.38; g.add(r3);
+    }
   } else {
     // World Destroyer / Universe Blaster
     const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.19, 0), new THREE.MeshBasicMaterial({ color: 0xffffff }));
@@ -212,31 +252,32 @@ export function createPickupBeacon(spec) {
   root.position.set(spec.x, spec.y, spec.z);
 
   // Discrete hidden pedestal (no tall lighthouse beacons spoiling secret spots!)
+  const isLim = Boolean(spec.limitless);
   const ped = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.58, 0.72, 0.24, 10),
-    new THREE.MeshStandardMaterial({ color: spec.id === 'universe' ? 0x240b3d : 0x5c5366, roughness: 0.65 })
+    new THREE.CylinderGeometry(isLim ? 0.78 : 0.58, isLim ? 0.96 : 0.72, isLim ? 0.38 : 0.24, 12),
+    new THREE.MeshStandardMaterial({ color: isLim ? 0x1e1836 : spec.id === 'universe' ? 0x240b3d : 0x5c5366, roughness: 0.45, metalness: isLim ? 0.4 : 0.1 })
   );
-  ped.position.y = 0.12;
+  ped.position.y = isLim ? 0.19 : 0.12;
   root.add(ped);
 
   const ring = new THREE.Mesh(
-    new THREE.RingGeometry(0.62, 0.82, 16),
-    new THREE.MeshBasicMaterial({ color: w.color, side: THREE.DoubleSide, transparent: true, opacity: 0.42 })
+    new THREE.RingGeometry(isLim ? 0.85 : 0.62, isLim ? 1.25 : 0.82, 24),
+    new THREE.MeshBasicMaterial({ color: w.color, side: THREE.DoubleSide, transparent: true, opacity: isLim ? 0.88 : 0.42 })
   );
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.05;
   root.add(ring);
 
   const mesh = createWeaponMesh(spec.id);
-  mesh.scale.setScalar(spec.id === 'universe' ? 1.45 : 1.18);
-  mesh.position.y = 1.05;
+  mesh.scale.setScalar(spec.id === 'purple' ? 2.1 : isLim ? 1.85 : spec.id === 'universe' ? 1.45 : 1.18);
+  mesh.position.y = isLim ? 1.55 : 1.05;
   root.add(mesh);
 
-  // Very subtle short shimmer so secrets feel genuinely hidden until you explore behind landmarks!
+  // Limitless orbs emit tall vibrant energy columns so players can spot & collect them across the island!
   const beam = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.08, 0.34, spec.id === 'universe' ? 3.8 : 4.6, 8, 1, true),
-    new THREE.MeshBasicMaterial({ color: w.color, transparent: true, opacity: spec.id === 'universe' ? 0.1 : 0.13, side: THREE.DoubleSide, depthWrite: false })
+    new THREE.CylinderGeometry(isLim ? 0.22 : 0.08, isLim ? 0.62 : 0.34, isLim ? 18.0 : spec.id === 'universe' ? 3.8 : 4.6, 10, 1, true),
+    new THREE.MeshBasicMaterial({ color: w.color, transparent: true, opacity: isLim ? 0.24 : spec.id === 'universe' ? 0.1 : 0.13, side: THREE.DoubleSide, depthWrite: false })
   );
-  beam.position.y = spec.id === 'universe' ? 1.9 : 2.3;
+  beam.position.y = isLim ? 9.0 : spec.id === 'universe' ? 1.9 : 2.3;
   root.add(beam);
 
   return { spec, root, mesh, ring, beam, collected: false };
